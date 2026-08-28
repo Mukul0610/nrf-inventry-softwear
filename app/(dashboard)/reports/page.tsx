@@ -31,8 +31,8 @@ export default async function ReportsPage() {
       _sum: { grandTotal: true },
       _count: true,
     }),
-    prisma.$queryRaw<Array<{ product_name: string; total_qty: bigint; total_amount: unknown }>>`
-      SELECT si."productName" as product_name, SUM(si.quantity)::bigint as total_qty, SUM(si.total) as total_amount
+    prisma.$queryRaw<Array<{ product_name: string; total_qty: number; total_amount: unknown }>>`
+      SELECT si."productName" as product_name, SUM(si.quantity)::int as total_qty, SUM(si.total) as total_amount
       FROM "SaleItem" si
       JOIN "Sale" s ON s.id = si."saleId"
       WHERE s."businessId" = ${businessId} AND s.status = 'COMPLETED' AND s."saleDate" >= ${startOfMonth}
@@ -46,12 +46,12 @@ export default async function ReportsPage() {
       take: 10,
       select: { name: true, businessName: true, currentBalance: true },
     }),
-    prisma.$queryRaw<[{ total_stock: bigint; total_value: unknown; low_count: bigint; out_count: bigint }]>`
+    prisma.$queryRaw<[{ total_stock: number; total_value: unknown; low_count: number; out_count: number }]>`
       SELECT 
-        COALESCE(SUM(i."currentStock"), 0)::bigint as total_stock,
+        COALESCE(SUM(i."currentStock"), 0)::int as total_stock,
         COALESCE(SUM(i."currentStock" * i."averageCost"), 0) as total_value,
-        COUNT(CASE WHEN i."currentStock" > 0 AND i."currentStock" <= p."minStock" THEN 1 END)::bigint as low_count,
-        COUNT(CASE WHEN i."currentStock" <= 0 THEN 1 END)::bigint as out_count
+        COUNT(CASE WHEN i."currentStock" > 0 AND i."currentStock" <= p."minStock" THEN 1 END)::int as low_count,
+        COUNT(CASE WHEN i."currentStock" <= 0 THEN 1 END)::int as out_count
       FROM "Inventory" i
       JOIN "ProductVariant" pv ON pv.id = i."productVariantId"
       JOIN "Product" p ON p.id = pv."productId"

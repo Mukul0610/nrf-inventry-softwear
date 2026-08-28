@@ -55,16 +55,16 @@ export default async function DashboardPage() {
     // Total products
     prisma.product.count({ where: { businessId, isActive: true } }),
     // Low stock (variants with stock > 0 but below threshold)
-    prisma.$queryRaw<[{ count: bigint }]>`
-      SELECT COUNT(*)::bigint as count FROM "Inventory" i
+    prisma.$queryRaw<[{ count: number }]>`
+      SELECT COUNT(*)::int as count FROM "Inventory" i
       JOIN "ProductVariant" pv ON pv.id = i."productVariantId"
       JOIN "Product" p ON p.id = pv."productId"
       WHERE p."businessId" = ${businessId}
       AND i."currentStock" > 0 AND i."currentStock" <= p."minStock"
     `,
     // Out of stock
-    prisma.$queryRaw<[{ count: bigint }]>`
-      SELECT COUNT(*)::bigint as count FROM "Inventory" i
+    prisma.$queryRaw<[{ count: number }]>`
+      SELECT COUNT(*)::int as count FROM "Inventory" i
       JOIN "ProductVariant" pv ON pv.id = i."productVariantId"
       JOIN "Product" p ON p.id = pv."productId"
       WHERE p."businessId" = ${businessId}
