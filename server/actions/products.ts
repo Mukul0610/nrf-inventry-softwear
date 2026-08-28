@@ -399,7 +399,7 @@ export async function addStockToProduct(params: {
 
   await prisma.$transaction(async (tx) => {
     for (const item of validItems) {
-      let inventory = await tx.inventory.findUnique({
+      const inventory = await tx.inventory.findUnique({
         where: { productVariantId: item.variantId },
       });
 

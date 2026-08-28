@@ -92,25 +92,23 @@ export function toNumber(val: DecimalLike | number | string | null | undefined):
   return val.toNumber();
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function serializeProduct<T>(obj: T): T {
   if (obj === null || obj === undefined) return obj;
   if (typeof obj !== "object") return obj;
 
-  if (typeof (obj as any).toNumber === "function") {
-    return (obj as any).toNumber() as T;
+  if (typeof (obj as { toNumber?: unknown }).toNumber === "function") {
+    return (obj as unknown as { toNumber: () => number }).toNumber() as unknown as T;
   }
 
   if (Array.isArray(obj)) {
     return obj.map((item) => serializeProduct(item)) as unknown as T;
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const result: any = {};
+  const result: Record<string, unknown> = {};
   for (const key of Object.keys(obj as object)) {
-    const val = (obj as any)[key];
-    if (val !== null && typeof val === "object" && typeof val.toNumber === "function") {
-      result[key] = val.toNumber();
+    const val = (obj as Record<string, unknown>)[key];
+    if (val !== null && typeof val === "object" && typeof (val as { toNumber?: unknown }).toNumber === "function") {
+      result[key] = (val as { toNumber: () => number }).toNumber();
     } else if (Array.isArray(val)) {
       result[key] = val.map((item) => serializeProduct(item));
     } else if (val !== null && typeof val === "object" && !(val instanceof Date)) {

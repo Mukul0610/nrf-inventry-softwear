@@ -112,7 +112,6 @@ export default function NewSalePage() {
 
   // Products cache for dropdowns
   const [allProducts, setAllProducts] = useState<ProductResult[]>([]);
-  const [loadingProducts, setLoadingProducts] = useState(false);
 
   // Sheet table rows (default 5 empty rows)
   const [sheetRows, setSheetRows] = useState<SheetRow[]>(() =>
@@ -127,14 +126,11 @@ export default function NewSalePage() {
   // Load initial product list
   useEffect(() => {
     async function loadProducts() {
-      setLoadingProducts(true);
       try {
         const results = await searchProducts("");
         setAllProducts(results as unknown as ProductResult[]);
       } catch (err) {
         console.error("Failed to load products:", err);
-      } finally {
-        setLoadingProducts(false);
       }
     }
     loadProducts();
@@ -619,28 +615,25 @@ interface ProductSelectCellProps {
 
 function ProductSelectCell({ value, allProducts, onSelectProduct, onClear }: ProductSelectCellProps) {
   const [open, setOpen] = useState(false);
-  const [searchTerm, setSearchTerm] = useState("");
-  const [filteredProducts, setFilteredProducts] = useState<ProductResult[]>(allProducts);
+  const [prevValue, setPrevValue] = useState(value);
+  const [searchTerm, setSearchTerm] = useState(value);
   const wrapperRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
+  if (prevValue !== value) {
+    setPrevValue(value);
     setSearchTerm(value);
-  }, [value]);
+  }
 
-  useEffect(() => {
-    if (!searchTerm || searchTerm.trim() === "") {
-      setFilteredProducts(allProducts.slice(0, 30));
-    } else {
-      const q = searchTerm.toLowerCase().trim();
-      const filtered = allProducts.filter(
-        (p) =>
+  const filteredProducts = (!searchTerm || searchTerm.trim() === "")
+    ? allProducts.slice(0, 30)
+    : allProducts.filter((p) => {
+        const q = searchTerm.toLowerCase().trim();
+        return (
           p.name.toLowerCase().includes(q) ||
           (p.productCode && p.productCode.toLowerCase().includes(q)) ||
           (p.designNumber && p.designNumber.toLowerCase().includes(q))
-      );
-      setFilteredProducts(filtered.slice(0, 30));
-    }
-  }, [searchTerm, allProducts]);
+        );
+      }).slice(0, 30);
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
