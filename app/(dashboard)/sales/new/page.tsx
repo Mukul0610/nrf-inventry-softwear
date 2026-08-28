@@ -1,0 +1,731 @@
+"use client";
+
+import { useState, useEffect, useRef } from "react";
+import { useRouter } from "next/navigation";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Separator } from "@/components/ui/separator";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Loader2, Search, Plus, Trash2, ShoppingCart, User, FileSpreadsheet, Check } from "lucide-react";
+import { searchProducts } from "@/server/actions/products";
+import { searchCustomers } from "@/server/actions/customers";
+import { createSaleAction } from "@/server/actions/sales";
+import { calculateLineItem, calculateInvoiceTotals } from "@/lib/calculations/invoice";
+import { formatINR } from "@/lib/format";
+import { PAYMENT_METHODS } from "@/lib/constants";
+import { toast } from "sonner";
+
+interface CustomerResult {
+  id: string;
+  name: string;
+  businessName: string | null;
+  phone: string | null;
+}
+
+interface ProductVariant {
+  id: string;
+  sku: string;
+  size: string;
+  colour: string;
+  sellingPrice: unknown;
+  inventory: { currentStock: number } | null;
+}
+
+interface ProductResult {
+  id: string;
+  name: string;
+  productCode: string | null;
+  designNumber: string | null;
+  sellingPrice: unknown;
+  gstPercent: unknown;
+  category: { name: string } | null;
+  variants: ProductVariant[];
+}
+
+interface SheetRow {
+  id: string;
+  productId: string;
+  productVariantId: string;
+  productName: string;
+  sku: string;
+  size: string; // Editable string e.g. "5-8"
+  colour: string;
+  sellingPrice: number | "";
+  quantity: number | "";
+  discountPercent: number;
+  gstPercent: number;
+  availableStock: number;
+}
+
+function extractSizeRange(variants: ProductVariant[]): string {
+  if (!variants || variants.length === 0) return "";
+  
+  const numbers: number[] = [];
+  variants.forEach((v) => {
+    const matched = v.size.match(/\d+/);
+    if (matched) {
+      const num = parseInt(matched[0], 10);
+      if (!isNaN(num)) numbers.push(num);
+    }
+  });
+
+  if (numbers.length > 0) {
+    const min = Math.min(...numbers);
+    const max = Math.max(...numbers);
+    if (min === max) return `${min}`;
+    return `${min}-${max}`;
+  }
+
+  if (variants.length === 1) return variants[0].size;
+  return `${variants[0].size}-${variants[variants.length - 1].size}`;
+}
+
+function createEmptyRow(index: number): SheetRow {
+  return {
+    id: `row-${Date.now()}-${index}-${Math.random()}`,
+    productId: "",
+    productVariantId: "",
+    productName: "",
+    sku: "",
+    size: "",
+    colour: "Default",
+    sellingPrice: "",
+    quantity: "",
+    discountPercent: 0,
+    gstPercent: 5,
+    availableStock: 0,
+  };
+}
+
+export default function NewSalePage() {
+  const router = useRouter();
+  const [loading, setLoading] = useState(false);
+
+  // Customer state
+  const [customerQuery, setCustomerQuery] = useState("");
+  const [customerResults, setCustomerResults] = useState<CustomerResult[]>([]);
+  const [selectedCustomer, setSelectedCustomer] = useState<CustomerResult | null>(null);
+  const [isWalkIn, setIsWalkIn] = useState(false);
+
+  // Products cache for dropdowns
+  const [allProducts, setAllProducts] = useState<ProductResult[]>([]);
+  const [loadingProducts, setLoadingProducts] = useState(false);
+
+  // Sheet table rows (default 5 empty rows)
+  const [sheetRows, setSheetRows] = useState<SheetRow[]>(() =>
+    Array.from({ length: 5 }, (_, i) => createEmptyRow(i))
+  );
+
+  // Bill payment state
+  const [paymentMethod, setPaymentMethod] = useState("CASH");
+  const [paidAmount, setPaidAmount] = useState("");
+  const [gstType] = useState<"INCLUSIVE" | "EXCLUSIVE">("EXCLUSIVE");
+
+  // Load initial product list
+  useEffect(() => {
+    async function loadProducts() {
+      setLoadingProducts(true);
+      try {
+        const results = await searchProducts("");
+        setAllProducts(results as unknown as ProductResult[]);
+      } catch (err) {
+        console.error("Failed to load products:", err);
+      } finally {
+        setLoadingProducts(false);
+      }
+    }
+    loadProducts();
+  }, []);
+
+  // Debounced customer search
+  useEffect(() => {
+    if (!customerQuery || customerQuery.length < 2 || selectedCustomer) return;
+    const timer = setTimeout(async () => {
+      const results = await searchCustomers(customerQuery);
+      setCustomerResults(results as unknown as CustomerResult[]);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [customerQuery, selectedCustomer]);
+
+  function selectCustomer(customer: CustomerResult) {
+    setSelectedCustomer(customer);
+    setCustomerQuery("");
+    setCustomerResults([]);
+    setIsWalkIn(false);
+  }
+
+  // Row updates
+  function updateRowProduct(rowIndex: number, product: ProductResult) {
+    const firstVariant = product.variants[0];
+    const sizeRange = extractSizeRange(product.variants);
+    const defaultPrice = Number(product.sellingPrice) || (firstVariant ? Number(firstVariant.sellingPrice) : 0);
+    const defaultGst = Number(product.gstPercent) || 5;
+
+    setSheetRows((prev) => {
+      const newRows = [...prev];
+      const currentQty = newRows[rowIndex].quantity;
+      newRows[rowIndex] = {
+        ...newRows[rowIndex],
+        productId: product.id,
+        productVariantId: firstVariant?.id || "",
+        productName: product.name,
+        sku: firstVariant?.sku || product.productCode || "SKU-PROD",
+        size: sizeRange,
+        colour: firstVariant?.colour || "Default",
+        sellingPrice: defaultPrice,
+        quantity: currentQty || 1,
+        gstPercent: defaultGst,
+        availableStock: firstVariant?.inventory?.currentStock ?? 0,
+      };
+
+      // Auto add new row if last row filled
+      if (rowIndex === newRows.length - 1) {
+        newRows.push(createEmptyRow(newRows.length));
+      }
+      return newRows;
+    });
+  }
+
+  function updateRowField<K extends keyof SheetRow>(rowIndex: number, field: K, value: SheetRow[K]) {
+    setSheetRows((prev) => {
+      const newRows = [...prev];
+      newRows[rowIndex] = {
+        ...newRows[rowIndex],
+        [field]: value,
+      };
+      return newRows;
+    });
+  }
+
+  function removeRow(rowIndex: number) {
+    setSheetRows((prev) => {
+      if (prev.length <= 1) {
+        return [createEmptyRow(0)];
+      }
+      return prev.filter((_, i) => i !== rowIndex);
+    });
+  }
+
+  function addRow() {
+    setSheetRows((prev) => [...prev, createEmptyRow(prev.length)]);
+  }
+
+  // Active items calculation for invoice totals
+  const activeItems = sheetRows.filter(
+    (row) => row.productName.trim() !== "" && Number(row.quantity) > 0
+  );
+
+  const calculatedItems = activeItems.map((item) => {
+    const qty = Number(item.quantity) || 0;
+    const rate = Number(item.sellingPrice) || 0;
+    return {
+      ...item,
+      calc: calculateLineItem(qty, rate, item.discountPercent, item.gstPercent, gstType),
+    };
+  });
+
+  const totals = calculateInvoiceTotals(
+    calculatedItems.map((i) => i.calc),
+    "",
+    null,
+    0,
+    gstType
+  );
+
+  const paid = parseFloat(paidAmount) || 0;
+  const balance = Math.max(0, totals.grandTotal - paid);
+  const totalPairs = activeItems.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
+
+  async function handleSubmit() {
+    if (activeItems.length === 0) {
+      toast.error("Please add at least one product entry in the sheet");
+      return;
+    }
+    if (!selectedCustomer && !isWalkIn) {
+      toast.error("Please select a Customer or choose Walk-in Customer");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const result = await createSaleAction({
+        customerId: selectedCustomer?.id || null,
+        customerName: isWalkIn ? "Walk-in Customer" : selectedCustomer?.name,
+        items: activeItems.map((item) => ({
+          productVariantId: item.productVariantId || "00000000-0000-0000-0000-000000000000",
+          productName: item.productName,
+          sku: item.sku || "SKU-PROD",
+          size: item.size || "Default",
+          colour: item.colour || "Default",
+          quantity: Number(item.quantity) || 1,
+          rate: Number(item.sellingPrice) || 0,
+          discountPercent: Number(item.discountPercent) || 0,
+          gstPercent: Number(item.gstPercent) || 5,
+        })),
+        paidAmount: paid,
+        paymentMethod,
+        gstType,
+      });
+
+      if (result.success) {
+        toast.success(`Invoice ${result.sale?.invoiceNumber} created successfully!`);
+        router.push(`/sales/${result.sale?.id}`);
+      } else {
+        toast.error(result.error || "Failed to create sale");
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to create sale");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="space-y-4 max-w-[1600px] mx-auto pb-10">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <FileSpreadsheet className="h-6 w-6 text-primary" />
+          <h1 className="text-2xl font-bold tracking-tight">New Sale (Billing Sheet)</h1>
+        </div>
+        {activeItems.length > 0 && (
+          <div className="flex items-center gap-3 bg-muted/50 px-3 py-1.5 rounded-lg border text-xs">
+            <span>Items: <strong className="text-foreground">{activeItems.length}</strong></span>
+            <span>Total Qty: <strong className="text-foreground">{totalPairs} pairs</strong></span>
+            <span>Total Amount: <strong className="text-primary">{formatINR(totals.grandTotal)}</strong></span>
+          </div>
+        )}
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-[1fr,340px]">
+        {/* Main Sheet Grid */}
+        <div className="space-y-4">
+          {/* Customer Selection Card */}
+          <Card className="shadow-sm">
+            <CardContent className="p-3">
+              <div className="flex items-center gap-2 mb-2">
+                <User className="h-4 w-4 text-primary" />
+                <Label className="font-semibold text-xs uppercase tracking-wider text-muted-foreground">
+                  Customer Details
+                </Label>
+              </div>
+              {selectedCustomer ? (
+                <div className="flex items-center justify-between bg-primary/5 border border-primary/20 rounded-lg p-2.5">
+                  <div>
+                    <p className="font-semibold text-sm">{selectedCustomer.name}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {selectedCustomer.businessName} {selectedCustomer.phone ? `• ${selectedCustomer.phone}` : ""}
+                    </p>
+                  </div>
+                  <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => setSelectedCustomer(null)}>
+                    Change Customer
+                  </Button>
+                </div>
+              ) : isWalkIn ? (
+                <div className="flex items-center justify-between bg-secondary/50 border rounded-lg p-2.5">
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-sm">Walk-in Customer</span>
+                    <Badge variant="outline" className="text-[10px]">Counter Sale</Badge>
+                  </div>
+                  <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={() => setIsWalkIn(false)}>
+                    Change
+                  </Button>
+                </div>
+              ) : (
+                <div className="flex gap-2 flex-wrap items-center">
+                  <div className="relative flex-1 min-w-[240px]">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-muted-foreground" />
+                    <Input
+                      placeholder="Search customer by name, phone, business..."
+                      value={customerQuery}
+                      onChange={(e) => setCustomerQuery(e.target.value)}
+                      className="pl-8 h-9 text-xs"
+                    />
+                    {customerResults.length > 0 && (
+                      <div className="absolute z-20 left-0 right-0 top-full mt-1 bg-popover border rounded-md shadow-md divide-y max-h-48 overflow-y-auto">
+                        {customerResults.map((c) => (
+                          <button
+                            key={c.id}
+                            className="w-full text-left px-3 py-2 hover:bg-accent text-xs transition-colors"
+                            onClick={() => selectCustomer(c)}
+                          >
+                            <p className="font-medium">{c.name}</p>
+                            <p className="text-[11px] text-muted-foreground">{c.businessName} {c.phone ? `• ${c.phone}` : ""}</p>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <Button variant="secondary" size="sm" className="h-9 text-xs" onClick={() => setIsWalkIn(true)}>
+                    Walk-in Customer
+                  </Button>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Interactive Entry Sheet Table */}
+          <Card className="shadow-sm overflow-hidden border">
+            <CardHeader className="p-3 bg-muted/30 border-b flex flex-row items-center justify-between">
+              <CardTitle className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Product Entry Sheet
+              </CardTitle>
+              <span className="text-[11px] text-muted-foreground">
+                Select product live from dropdown • Auto-fills size range (e.g. 5-8) • Fully editable
+              </span>
+            </CardHeader>
+            <CardContent className="p-0 overflow-x-auto">
+              <Table className="w-full text-xs">
+                <TableHeader className="bg-muted/50">
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead className="w-10 text-center font-bold">#</TableHead>
+                    <TableHead className="min-w-[240px] font-bold">Product Name (Live Search)</TableHead>
+                    <TableHead className="w-32 font-bold">Size / Range</TableHead>
+                    <TableHead className="w-32 text-right font-bold">Selling Price (₹)</TableHead>
+                    <TableHead className="w-28 text-center font-bold">Quantity</TableHead>
+                    <TableHead className="w-36 text-right font-bold">Total Price (₹)</TableHead>
+                    <TableHead className="w-12 text-center"></TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {sheetRows.map((row, idx) => {
+                    const price = Number(row.sellingPrice) || 0;
+                    const qty = Number(row.quantity) || 0;
+                    const lineTotal = price * qty;
+
+                    return (
+                      <TableRow key={row.id} className="hover:bg-muted/30 transition-colors">
+                        {/* Row Index */}
+                        <TableCell className="text-center font-semibold text-muted-foreground">
+                          {idx + 1}
+                        </TableCell>
+
+                        {/* Product Live Select Dropdown Cell */}
+                        <TableCell className="p-1">
+                          <ProductSelectCell
+                            value={row.productName}
+                            allProducts={allProducts}
+                            onSelectProduct={(product) => updateRowProduct(idx, product)}
+                            onClear={() => {
+                              updateRowField(idx, "productName", "");
+                              updateRowField(idx, "productId", "");
+                              updateRowField(idx, "size", "");
+                              updateRowField(idx, "sellingPrice", "");
+                            }}
+                          />
+                        </TableCell>
+
+                        {/* Size Range Cell (Auto range e.g. 5-8, fully editable) */}
+                        <TableCell className="p-1">
+                          <Input
+                            type="text"
+                            placeholder="e.g. 5-8"
+                            value={row.size}
+                            onChange={(e) => updateRowField(idx, "size", e.target.value)}
+                            className="h-8 text-xs font-semibold text-center uppercase"
+                          />
+                        </TableCell>
+
+                        {/* Selling Price Cell (Editable) */}
+                        <TableCell className="p-1">
+                          <Input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            placeholder="0.00"
+                            value={row.sellingPrice}
+                            onChange={(e) =>
+                              updateRowField(idx, "sellingPrice", e.target.value === "" ? "" : parseFloat(e.target.value) || 0)
+                            }
+                            className="h-8 text-xs text-right font-mono"
+                          />
+                        </TableCell>
+
+                        {/* Quantity Cell (Editable) */}
+                        <TableCell className="p-1">
+                          <Input
+                            type="number"
+                            min="1"
+                            placeholder="1"
+                            value={row.quantity}
+                            onChange={(e) =>
+                              updateRowField(idx, "quantity", e.target.value === "" ? "" : parseInt(e.target.value, 10) || 0)
+                            }
+                            className="h-8 text-xs text-center font-bold"
+                          />
+                        </TableCell>
+
+                        {/* Total Price Cell (Auto Calculated) */}
+                        <TableCell className="text-right font-bold text-sm px-3 font-mono text-foreground">
+                          {lineTotal > 0 ? formatINR(lineTotal) : "₹0.00"}
+                        </TableCell>
+
+                        {/* Actions Cell */}
+                        <TableCell className="text-center p-1">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                            onClick={() => removeRow(idx)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </CardContent>
+            <div className="p-2.5 bg-muted/20 border-t flex justify-between items-center">
+              <Button type="button" variant="outline" size="sm" className="h-8 text-xs gap-1.5" onClick={addRow}>
+                <Plus className="h-3.5 w-3.5" /> Add New Row
+              </Button>
+              <span className="text-[11px] text-muted-foreground">
+                Showing {sheetRows.length} sheet rows ({activeItems.length} active)
+              </span>
+            </div>
+          </Card>
+        </div>
+
+        {/* Right Sidebar: Bill Summary & Payment */}
+        <div className="space-y-4">
+          <Card className="sticky top-4 shadow-sm border">
+            <CardHeader className="p-4 border-b bg-muted/30">
+              <CardTitle className="text-sm font-bold flex items-center justify-between">
+                <span>Bill Summary</span>
+                <Badge variant="secondary" className="text-[10px]">{activeItems.length} items</Badge>
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="p-4 space-y-3">
+              <div className="space-y-2 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Subtotal</span>
+                  <span className="font-semibold">{formatINR(totals.subtotal)}</span>
+                </div>
+                {totals.totalDiscount > 0 && (
+                  <div className="flex justify-between text-green-600">
+                    <span>Discount</span>
+                    <span>-{formatINR(totals.totalDiscount)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between">
+                  <span className="text-muted-foreground">Taxable Amount</span>
+                  <span>{formatINR(totals.taxableAmount)}</span>
+                </div>
+                {totals.cgst > 0 && (
+                  <>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">CGST (2.5%)</span>
+                      <span>{formatINR(totals.cgst)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">SGST (2.5%)</span>
+                      <span>{formatINR(totals.sgst)}</span>
+                    </div>
+                  </>
+                )}
+                {totals.igst > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">IGST (5%)</span>
+                    <span>{formatINR(totals.igst)}</span>
+                  </div>
+                )}
+                {totals.roundOff !== 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-muted-foreground">Round Off</span>
+                    <span>{formatINR(totals.roundOff)}</span>
+                  </div>
+                )}
+                <Separator className="my-1" />
+                <div className="flex justify-between text-base font-bold text-foreground pt-1">
+                  <span>Grand Total</span>
+                  <span className="text-primary">{formatINR(totals.grandTotal)}</span>
+                </div>
+              </div>
+
+              <Separator />
+
+              {/* Payment Section */}
+              <div className="space-y-3 pt-1">
+                <div className="space-y-1">
+                  <Label className="text-xs font-semibold">Payment Method</Label>
+                  <select
+                    value={paymentMethod}
+                    onChange={(e) => setPaymentMethod(e.target.value)}
+                    className="w-full border rounded-md px-3 py-1.5 text-xs bg-background"
+                  >
+                    {PAYMENT_METHODS.map((m) => (
+                      <option key={m.value} value={m.value}>{m.label}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <Label className="text-xs font-semibold">Amount Paid (₹)</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={paidAmount}
+                    onChange={(e) => setPaidAmount(e.target.value)}
+                    placeholder={String(totals.grandTotal)}
+                    className="h-8 text-xs font-mono"
+                  />
+                </div>
+
+                {balance > 0 && (
+                  <div className="bg-orange-500/10 border border-orange-500/20 rounded-lg p-2.5">
+                    <p className="text-xs text-orange-700 dark:text-orange-400">
+                      Credit Balance: <strong className="font-bold">{formatINR(balance)}</strong>
+                    </p>
+                  </div>
+                )}
+
+                <Button
+                  onClick={handleSubmit}
+                  disabled={loading || activeItems.length === 0}
+                  className="w-full h-10 text-sm font-semibold mt-2"
+                  size="lg"
+                >
+                  {loading ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  ) : (
+                    <ShoppingCart className="mr-2 h-4 w-4" />
+                  )}
+                  Generate Invoice — {formatINR(totals.grandTotal)}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Live Product Select Cell Component ─────────────────────
+
+interface ProductSelectCellProps {
+  value: string;
+  allProducts: ProductResult[];
+  onSelectProduct: (product: ProductResult) => void;
+  onClear: () => void;
+}
+
+function ProductSelectCell({ value, allProducts, onSelectProduct, onClear }: ProductSelectCellProps) {
+  const [open, setOpen] = useState(false);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [filteredProducts, setFilteredProducts] = useState<ProductResult[]>(allProducts);
+  const wrapperRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setSearchTerm(value);
+  }, [value]);
+
+  useEffect(() => {
+    if (!searchTerm || searchTerm.trim() === "") {
+      setFilteredProducts(allProducts.slice(0, 30));
+    } else {
+      const q = searchTerm.toLowerCase().trim();
+      const filtered = allProducts.filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          (p.productCode && p.productCode.toLowerCase().includes(q)) ||
+          (p.designNumber && p.designNumber.toLowerCase().includes(q))
+      );
+      setFilteredProducts(filtered.slice(0, 30));
+    }
+  }, [searchTerm, allProducts]);
+
+  useEffect(() => {
+    function handleClickOutside(event: MouseEvent) {
+      if (wrapperRef.current && !wrapperRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  return (
+    <div ref={wrapperRef} className="relative w-full">
+      <div className="relative flex items-center">
+        <Input
+          type="text"
+          placeholder="Select product from dropdown..."
+          value={searchTerm}
+          onFocus={() => setOpen(true)}
+          onChange={(e) => {
+            setSearchTerm(e.target.value);
+            setOpen(true);
+            if (e.target.value === "") onClear();
+          }}
+          className="h-8 text-xs font-medium pr-6"
+        />
+        {value && (
+          <button
+            type="button"
+            onClick={() => {
+              setSearchTerm("");
+              onClear();
+            }}
+            className="absolute right-2 text-muted-foreground hover:text-foreground text-xs"
+          >
+            ✕
+          </button>
+        )}
+      </div>
+
+      {open && (
+        <div className="absolute z-30 left-0 right-0 top-full mt-1 bg-popover border rounded-md shadow-lg max-h-56 overflow-y-auto divide-y">
+          {filteredProducts.length === 0 ? (
+            <p className="p-2.5 text-xs text-muted-foreground text-center">No products found</p>
+          ) : (
+            filteredProducts.map((p) => {
+              const sizeStr = extractSizeRange(p.variants);
+              const isSelected = p.name === value;
+
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={`w-full text-left px-3 py-2 text-xs hover:bg-accent flex items-center justify-between transition-colors ${
+                    isSelected ? "bg-primary/10 font-semibold" : ""
+                  }`}
+                  onClick={() => {
+                    onSelectProduct(p);
+                    setSearchTerm(p.name);
+                    setOpen(false);
+                  }}
+                >
+                  <div>
+                    <p className="font-medium text-foreground flex items-center gap-1.5">
+                      {p.name}
+                      {isSelected && <Check className="h-3 w-3 text-primary" />}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">
+                      {p.productCode} {p.designNumber ? `• Design ${p.designNumber}` : ""}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    <p className="font-bold text-primary">{formatINR(Number(p.sellingPrice) || 0)}</p>
+                    {sizeStr && (
+                      <span className="text-[10px] bg-muted px-1.5 py-0.5 rounded font-mono">
+                        Size: {sizeStr}
+                      </span>
+                    )}
+                  </div>
+                </button>
+              );
+            })
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

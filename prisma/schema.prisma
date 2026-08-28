@@ -1,0 +1,593 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── BUSINESS & USERS ───────────────────────────────────────
+
+model Business {
+  id        String   @id @default(uuid())
+  name      String
+  address   String?
+  city      String?
+  state     String?
+  phone     String?
+  whatsapp  String?
+  gstin     String?
+  logoUrl   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users             User[]
+  businessSettings  BusinessSettings?
+  categories        Category[]
+  sizeTemplates     SizeTemplate[]
+  products          Product[]
+  customers         Customer[]
+  suppliers         Supplier[]
+  sales             Sale[]
+  purchases         Purchase[]
+  payments          Payment[]
+  invoiceCounters   InvoiceCounter[]
+  auditLogs         AuditLog[]
+}
+
+model User {
+  id         String   @id @default(uuid())
+  businessId String
+  email      String   @unique
+  name       String
+  phone      String?
+  role       UserRole @default(STAFF)
+  isActive   Boolean  @default(true)
+  supabaseId String   @unique
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  business  Business   @relation(fields: [businessId], references: [id])
+  auditLogs AuditLog[]
+
+  @@index([businessId])
+  @@index([supabaseId])
+}
+
+enum UserRole {
+  OWNER
+  ADMIN
+  STAFF
+}
+
+model BusinessSettings {
+  id                   String  @id @default(uuid())
+  businessId           String  @unique
+  gstEnabled           Boolean @default(true)
+  defaultGstRate       Decimal @default(5) @db.Decimal(5, 2)
+  invoicePrefix        String  @default("INV")
+  invoiceStartNumber   Int     @default(1)
+  allowNegativeStock   Boolean @default(false)
+  lowStockThreshold    Int     @default(10)
+  costingMethod        String  @default("WEIGHTED_AVERAGE")
+  invoiceFooter        String  @default("Thank you for your business!")
+  thermalPrintEnabled  Boolean @default(false)
+
+  business Business @relation(fields: [businessId], references: [id])
+}
+
+// ─── CATEGORIES & SIZES ─────────────────────────────────────
+
+model Category {
+  id         String   @id @default(uuid())
+  businessId String
+  name       String
+  parentId   String?
+  isActive   Boolean  @default(true)
+  sortOrder  Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  business Business  @relation(fields: [businessId], references: [id])
+  parent   Category? @relation("CategoryTree", fields: [parentId], references: [id])
+  children Category[] @relation("CategoryTree")
+  products Product[]
+
+  @@unique([businessId, name])
+  @@index([businessId])
+}
+
+model SizeTemplate {
+  id         String   @id @default(uuid())
+  businessId String
+  name       String
+  sizes      String[] // Array of size values e.g. ["6","7","8","9","10","11"]
+  createdAt  DateTime @default(now())
+
+  business Business @relation(fields: [businessId], references: [id])
+
+  @@unique([businessId, name])
+}
+
+// ─── PRODUCTS & VARIANTS ────────────────────────────────────
+
+model Product {
+  id            String   @id @default(uuid())
+  businessId    String
+  name          String
+  productCode   String?
+  designNumber  String?
+  categoryId    String?
+  brand         String?
+  gender        String?
+  material      String?
+  supplierId    String?
+  purchasePrice Decimal  @default(0) @db.Decimal(12, 2)
+  sellingPrice  Decimal  @default(0) @db.Decimal(12, 2)
+  mrp           Decimal  @default(0) @db.Decimal(12, 2)
+  gstPercent    Decimal  @default(5) @db.Decimal(5, 2)
+  hsnCode       String?
+  unit          String   @default("pair")
+  minStock      Int      @default(10)
+  imageUrl      String?
+  description   String?
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  business  Business         @relation(fields: [businessId], references: [id])
+  category  Category?        @relation(fields: [categoryId], references: [id])
+  supplier  Supplier?        @relation(fields: [supplierId], references: [id])
+  variants  ProductVariant[]
+
+  @@index([businessId])
+  @@index([businessId, productCode])
+  @@index([businessId, name])
+  @@index([categoryId])
+  @@index([supplierId])
+}
+
+model ProductVariant {
+  id            String  @id @default(uuid())
+  productId     String
+  sku           String
+  size          String
+  colour        String  @default("Default")
+  purchasePrice Decimal @default(0) @db.Decimal(12, 2)
+  sellingPrice  Decimal @default(0) @db.Decimal(12, 2)
+  mrp           Decimal @default(0) @db.Decimal(12, 2)
+  isActive      Boolean @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  product               Product                @relation(fields: [productId], references: [id])
+  inventory             Inventory?
+  inventoryTransactions InventoryTransaction[]
+  saleItems             SaleItem[]
+  purchaseItems         PurchaseItem[]
+  salesReturnItems      SalesReturnItem[]
+  purchaseReturnItems   PurchaseReturnItem[]
+
+  @@unique([sku])
+  @@index([productId])
+  @@index([sku])
+}
+
+// ─── INVENTORY ──────────────────────────────────────────────
+
+model Inventory {
+  id               String  @id @default(uuid())
+  productVariantId String  @unique
+  currentStock     Int     @default(0)
+  reservedStock    Int     @default(0)
+  averageCost      Decimal @default(0) @db.Decimal(12, 2)
+  updatedAt        DateTime @updatedAt
+
+  productVariant ProductVariant @relation(fields: [productVariantId], references: [id])
+
+  @@index([productVariantId])
+}
+
+model InventoryTransaction {
+  id               String              @id @default(uuid())
+  productVariantId String
+  transactionType  InventoryTxnType
+  quantity         Int
+  previousQuantity Int
+  newQuantity      Int
+  referenceType    String?
+  referenceId      String?
+  notes            String?
+  userId           String?
+  createdAt        DateTime            @default(now())
+
+  productVariant ProductVariant @relation(fields: [productVariantId], references: [id])
+
+  @@index([productVariantId])
+  @@index([referenceType, referenceId])
+  @@index([createdAt])
+}
+
+enum InventoryTxnType {
+  PURCHASE
+  SALE
+  SALE_RETURN
+  PURCHASE_RETURN
+  ADJUSTMENT
+  OPENING_STOCK
+}
+
+// ─── CUSTOMERS ──────────────────────────────────────────────
+
+model Customer {
+  id             String   @id @default(uuid())
+  businessId     String
+  name           String
+  businessName   String?
+  phone          String?
+  whatsapp       String?
+  gstin          String?
+  address        String?
+  city           String?
+  state          String?
+  creditLimit    Decimal  @default(0) @db.Decimal(12, 2)
+  openingBalance Decimal  @default(0) @db.Decimal(12, 2)
+  currentBalance Decimal  @default(0) @db.Decimal(12, 2)
+  notes          String?
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  business       Business         @relation(fields: [businessId], references: [id])
+  sales          Sale[]
+  payments       Payment[]
+  customerLedger CustomerLedger[]
+
+  @@index([businessId])
+  @@index([businessId, phone])
+  @@index([businessId, name])
+}
+
+model CustomerLedger {
+  id          String          @id @default(uuid())
+  customerId  String
+  date        DateTime        @default(now())
+  description String
+  entryType   LedgerEntryType
+  debit       Decimal         @default(0) @db.Decimal(12, 2)
+  credit      Decimal         @default(0) @db.Decimal(12, 2)
+  balance     Decimal         @default(0) @db.Decimal(12, 2)
+  referenceType String?
+  referenceId   String?
+  createdAt   DateTime        @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id])
+
+  @@index([customerId])
+  @@index([customerId, date])
+}
+
+enum LedgerEntryType {
+  SALE
+  PAYMENT
+  SALE_RETURN
+  OPENING_BALANCE
+  ADJUSTMENT
+}
+
+// ─── SUPPLIERS ──────────────────────────────────────────────
+
+model Supplier {
+  id             String   @id @default(uuid())
+  businessId     String
+  name           String
+  businessName   String?
+  phone          String?
+  whatsapp       String?
+  gstin          String?
+  address        String?
+  city           String?
+  state          String?
+  currentBalance Decimal  @default(0) @db.Decimal(12, 2)
+  notes          String?
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  business       Business         @relation(fields: [businessId], references: [id])
+  products       Product[]
+  purchases      Purchase[]
+  supplierLedger SupplierLedger[]
+
+  @@index([businessId])
+  @@index([businessId, name])
+}
+
+model SupplierLedger {
+  id            String          @id @default(uuid())
+  supplierId    String
+  date          DateTime        @default(now())
+  description   String
+  entryType     LedgerEntryType
+  debit         Decimal         @default(0) @db.Decimal(12, 2)
+  credit        Decimal         @default(0) @db.Decimal(12, 2)
+  balance       Decimal         @default(0) @db.Decimal(12, 2)
+  referenceType String?
+  referenceId   String?
+  createdAt     DateTime        @default(now())
+
+  supplier Supplier @relation(fields: [supplierId], references: [id])
+
+  @@index([supplierId])
+  @@index([supplierId, date])
+}
+
+// ─── SALES ──────────────────────────────────────────────────
+
+model Sale {
+  id              String        @id @default(uuid())
+  businessId      String
+  invoiceNumber   String
+  customerId      String?
+  customerName    String?
+  saleDate        DateTime      @default(now())
+  subtotal        Decimal       @default(0) @db.Decimal(12, 2)
+  discountAmount  Decimal       @default(0) @db.Decimal(12, 2)
+  taxableAmount   Decimal       @default(0) @db.Decimal(12, 2)
+  cgst            Decimal       @default(0) @db.Decimal(12, 2)
+  sgst            Decimal       @default(0) @db.Decimal(12, 2)
+  igst            Decimal       @default(0) @db.Decimal(12, 2)
+  roundOff        Decimal       @default(0) @db.Decimal(12, 2)
+  grandTotal      Decimal       @default(0) @db.Decimal(12, 2)
+  paidAmount      Decimal       @default(0) @db.Decimal(12, 2)
+  balanceAmount   Decimal       @default(0) @db.Decimal(12, 2)
+  paymentMethod   String?
+  paymentStatus   PaymentStatus @default(CREDIT)
+  gstType         GstType       @default(EXCLUSIVE)
+  notes           String?
+  status          SaleStatus    @default(COMPLETED)
+  createdBy       String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  business     Business       @relation(fields: [businessId], references: [id])
+  customer     Customer?      @relation(fields: [customerId], references: [id])
+  items        SaleItem[]
+  salesReturns SalesReturn[]
+
+  @@unique([businessId, invoiceNumber])
+  @@index([businessId])
+  @@index([businessId, saleDate])
+  @@index([customerId])
+  @@index([invoiceNumber])
+}
+
+model SaleItem {
+  id               String  @id @default(uuid())
+  saleId           String
+  productVariantId String
+  productName      String
+  sku              String
+  size             String
+  colour           String
+  quantity         Int
+  rate             Decimal @db.Decimal(12, 2)
+  discountPercent  Decimal @default(0) @db.Decimal(5, 2)
+  discountAmount   Decimal @default(0) @db.Decimal(12, 2)
+  taxableAmount    Decimal @default(0) @db.Decimal(12, 2)
+  gstPercent       Decimal @default(0) @db.Decimal(5, 2)
+  gstAmount        Decimal @default(0) @db.Decimal(12, 2)
+  total            Decimal @default(0) @db.Decimal(12, 2)
+
+  sale           Sale           @relation(fields: [saleId], references: [id])
+  productVariant ProductVariant @relation(fields: [productVariantId], references: [id])
+
+  @@index([saleId])
+}
+
+enum PaymentStatus {
+  PAID
+  PARTIAL
+  CREDIT
+}
+
+enum GstType {
+  INCLUSIVE
+  EXCLUSIVE
+}
+
+enum SaleStatus {
+  COMPLETED
+  CANCELLED
+  RETURNED
+}
+
+// ─── PURCHASES ──────────────────────────────────────────────
+
+model Purchase {
+  id              String        @id @default(uuid())
+  businessId      String
+  supplierId      String?
+  supplierName    String?
+  invoiceNumber   String?
+  purchaseDate    DateTime      @default(now())
+  subtotal        Decimal       @default(0) @db.Decimal(12, 2)
+  discountAmount  Decimal       @default(0) @db.Decimal(12, 2)
+  taxableAmount   Decimal       @default(0) @db.Decimal(12, 2)
+  cgst            Decimal       @default(0) @db.Decimal(12, 2)
+  sgst            Decimal       @default(0) @db.Decimal(12, 2)
+  igst            Decimal       @default(0) @db.Decimal(12, 2)
+  otherCharges    Decimal       @default(0) @db.Decimal(12, 2)
+  roundOff        Decimal       @default(0) @db.Decimal(12, 2)
+  grandTotal      Decimal       @default(0) @db.Decimal(12, 2)
+  paidAmount      Decimal       @default(0) @db.Decimal(12, 2)
+  balanceAmount   Decimal       @default(0) @db.Decimal(12, 2)
+  paymentMethod   String?
+  paymentStatus   PaymentStatus @default(CREDIT)
+  notes           String?
+  status          String        @default("COMPLETED")
+  createdBy       String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  business        Business          @relation(fields: [businessId], references: [id])
+  supplier        Supplier?         @relation(fields: [supplierId], references: [id])
+  items           PurchaseItem[]
+  purchaseReturns PurchaseReturn[]
+
+  @@index([businessId])
+  @@index([businessId, purchaseDate])
+  @@index([supplierId])
+}
+
+model PurchaseItem {
+  id               String  @id @default(uuid())
+  purchaseId       String
+  productVariantId String
+  productName      String
+  sku              String
+  size             String
+  colour           String
+  quantity         Int
+  rate             Decimal @db.Decimal(12, 2)
+  discountPercent  Decimal @default(0) @db.Decimal(5, 2)
+  discountAmount   Decimal @default(0) @db.Decimal(12, 2)
+  taxableAmount    Decimal @default(0) @db.Decimal(12, 2)
+  gstPercent       Decimal @default(0) @db.Decimal(5, 2)
+  gstAmount        Decimal @default(0) @db.Decimal(12, 2)
+  total            Decimal @default(0) @db.Decimal(12, 2)
+
+  purchase       Purchase       @relation(fields: [purchaseId], references: [id])
+  productVariant ProductVariant @relation(fields: [productVariantId], references: [id])
+
+  @@index([purchaseId])
+}
+
+// ─── RETURNS ────────────────────────────────────────────────
+
+model SalesReturn {
+  id           String   @id @default(uuid())
+  saleId       String
+  returnDate   DateTime @default(now())
+  totalAmount  Decimal  @default(0) @db.Decimal(12, 2)
+  reason       String?
+  notes        String?
+  createdBy    String?
+  createdAt    DateTime @default(now())
+
+  sale  Sale              @relation(fields: [saleId], references: [id])
+  items SalesReturnItem[]
+
+  @@index([saleId])
+}
+
+model SalesReturnItem {
+  id               String  @id @default(uuid())
+  salesReturnId    String
+  productVariantId String
+  productName      String
+  sku              String
+  size             String
+  colour           String
+  quantity         Int
+  rate             Decimal @db.Decimal(12, 2)
+  total            Decimal @default(0) @db.Decimal(12, 2)
+
+  salesReturn    SalesReturn    @relation(fields: [salesReturnId], references: [id])
+  productVariant ProductVariant @relation(fields: [productVariantId], references: [id])
+
+  @@index([salesReturnId])
+}
+
+model PurchaseReturn {
+  id           String   @id @default(uuid())
+  purchaseId   String
+  returnDate   DateTime @default(now())
+  totalAmount  Decimal  @default(0) @db.Decimal(12, 2)
+  reason       String?
+  notes        String?
+  createdBy    String?
+  createdAt    DateTime @default(now())
+
+  purchase Purchase            @relation(fields: [purchaseId], references: [id])
+  items    PurchaseReturnItem[]
+
+  @@index([purchaseId])
+}
+
+model PurchaseReturnItem {
+  id               String  @id @default(uuid())
+  purchaseReturnId String
+  productVariantId String
+  productName      String
+  sku              String
+  size             String
+  colour           String
+  quantity         Int
+  rate             Decimal @db.Decimal(12, 2)
+  total            Decimal @default(0) @db.Decimal(12, 2)
+
+  purchaseReturn PurchaseReturn @relation(fields: [purchaseReturnId], references: [id])
+  productVariant ProductVariant @relation(fields: [productVariantId], references: [id])
+
+  @@index([purchaseReturnId])
+}
+
+// ─── PAYMENTS ───────────────────────────────────────────────
+
+model Payment {
+  id            String   @id @default(uuid())
+  businessId    String
+  customerId    String?
+  supplierId    String?
+  amount        Decimal  @db.Decimal(12, 2)
+  paymentMethod String   @default("CASH")
+  paymentType   String   @default("RECEIVED") // RECEIVED or MADE
+  referenceNumber String?
+  date          DateTime @default(now())
+  notes         String?
+  createdBy     String?
+  createdAt     DateTime @default(now())
+
+  business Business  @relation(fields: [businessId], references: [id])
+  customer Customer? @relation(fields: [customerId], references: [id])
+
+  @@index([businessId])
+  @@index([customerId])
+  @@index([businessId, date])
+}
+
+// ─── INVOICE COUNTER ────────────────────────────────────────
+
+model InvoiceCounter {
+  id         String @id @default(uuid())
+  businessId String
+  prefix     String
+  year       Int
+  lastNumber Int    @default(0)
+
+  business Business @relation(fields: [businessId], references: [id])
+
+  @@unique([businessId, prefix, year])
+}
+
+// ─── AUDIT LOG ──────────────────────────────────────────────
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  businessId String
+  userId     String?
+  action     String
+  entity     String
+  entityId   String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  business Business @relation(fields: [businessId], references: [id])
+  user     User?    @relation(fields: [userId], references: [id])
+
+  @@index([businessId])
+  @@index([businessId, createdAt])
+  @@index([entity, entityId])
+}
