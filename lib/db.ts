@@ -53,7 +53,13 @@ function getConnectionString(): string {
 
 const connectionString = getConnectionString();
 
-const pool = new Pool({ connectionString });
+const pool = new Pool({
+  connectionString,
+  // Supabase requires SSL from external hosts (e.g. Vercel serverless)
+  ssl: process.env.NODE_ENV === "production"
+    ? { rejectUnauthorized: false }
+    : undefined,
+});
 const adapter = new PrismaPg(pool);
 
 const globalForPrisma = globalThis as unknown as {
