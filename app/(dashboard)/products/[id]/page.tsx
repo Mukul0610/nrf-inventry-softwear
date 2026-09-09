@@ -3,11 +3,9 @@ import { getProduct } from "@/server/actions/products";
 import { formatINR, toNumber } from "@/lib/format";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { LinkButton } from "@/components/ui/link-button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import Link from "next/link";
-import { ArrowLeft, Edit } from "lucide-react";
+import { ArrowLeft, Download, Edit } from "lucide-react";
 import { AddStockButton } from "@/components/products/add-stock-button";
 
 export default async function ProductDetailPage({
@@ -23,6 +21,14 @@ export default async function ProductDetailPage({
   const totalValue = product.variants.reduce(
     (sum, v) => sum + (v.inventory?.currentStock ?? 0) * toNumber(v.inventory?.averageCost), 0
   );
+  const imageUrls = Array.from(new Set([
+    ...(product.imageUrls || []),
+    ...(product.imageUrl ? [product.imageUrl] : []),
+  ]));
+
+  function getDownloadUrl(imageUrl: string) {
+    return imageUrl.replace("/upload/", "/upload/fl_attachment:product-image/");
+  }
 
   return (
     <div className="space-y-4">
@@ -61,6 +67,39 @@ export default async function ProductDetailPage({
           <p className="text-lg font-bold">{formatINR(toNumber(product.sellingPrice))}</p>
         </CardContent></Card>
       </div>
+
+      {imageUrls.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Product Images</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+              {imageUrls.map((imageUrl, index) => (
+                <div key={imageUrl} className="overflow-hidden rounded-lg border bg-muted/20">
+                  <div className="aspect-square">
+                    <img
+                      src={imageUrl}
+                      alt={`${product.name} image ${index + 1}`}
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                  <div className="flex justify-end border-t p-2">
+                    <a
+                      href={getDownloadUrl(imageUrl)}
+                      download
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-sm font-medium hover:bg-muted"
+                    >
+                      <Download className="h-4 w-4" />
+                      Download
+                    </a>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Product Info */}
       <Card>

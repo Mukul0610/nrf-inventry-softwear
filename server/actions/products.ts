@@ -103,6 +103,8 @@ export async function createProduct(data: unknown) {
         hsnCode: parsed.hsnCode,
         unit: parsed.unit,
         minStock: parsed.minStock,
+        imageUrl: parsed.imageUrls[0],
+        imageUrls: parsed.imageUrls,
         description: parsed.description,
       },
     });
@@ -149,6 +151,9 @@ export async function createProduct(data: unknown) {
     }
 
     return prod;
+  }, {
+    maxWait: 10_000,
+    timeout: 30_000,
   });
 
   revalidatePath("/products");
@@ -294,6 +299,9 @@ export async function updateProduct(id: string, data: unknown) {
     }
 
     return updated;
+  }, {
+    maxWait: 10_000,
+    timeout: 30_000,
   });
 
   revalidatePath("/products");

@@ -8,12 +8,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
-import { Loader2, Plus, X, ArrowLeft } from "lucide-react";
+import { Loader2, Plus, X, ArrowLeft, ImagePlus } from "lucide-react";
 import { createProduct, getCategories, getSizeTemplates } from "@/server/actions/products";
 import { GST_RATES, GENDER_OPTIONS } from "@/lib/constants";
 import { toast } from "sonner";
-import Link from "next/link";
+import Image from "next/image";
 import { useEffect } from "react";
 
 interface VariantInput {
@@ -22,6 +21,45 @@ interface VariantInput {
   purchasePrice?: number;
   sellingPrice?: number;
   initialStock?: number;
+}
+
+interface SelectedImage {
+  file: File;
+  preview: string;
+}
+
+async function uploadToCloudinary(file: File) {
+  const cloudName = process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME;
+  const uploadPreset = process.env.NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET;
+
+  if (!cloudName || !uploadPreset) {
+    throw new Error("Cloudinary is not configured. Add the Cloudinary environment variables first.");
+  }
+
+  const body = new FormData();
+  body.append("file", file);
+  body.append("upload_preset", uploadPreset);
+  body.append("folder", "rai-footwear/products");
+
+  const response = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
+    method: "POST",
+    body,
+  });
+
+  const result = (await response.json()) as {
+    secure_url?: string;
+    error?: { message?: string };
+  };
+
+  if (!response.ok) {
+    throw new Error(result.error?.message || "Cloudinary could not upload the product image");
+  }
+
+  if (!result.secure_url) {
+    throw new Error("Cloudinary returned no image URL");
+  }
+
+  return result.secure_url;
 }
 
 export default function NewProductPage() {
@@ -34,6 +72,7 @@ export default function NewProductPage() {
   const [customSize, setCustomSize] = useState("");
   const [colour, setColour] = useState("Black");
   const [totalStockInput, setTotalStockInput] = useState("");
+  const [selectedImages, setSelectedImages] = useState<SelectedImage[]>([]);
 
   useEffect(() => {
     async function load() {
@@ -73,6 +112,20 @@ export default function NewProductPage() {
     );
   }
 
+  function handleImageChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files || []);
+    const nextImages = files.map((file) => ({ file, preview: URL.createObjectURL(file) }));
+    setSelectedImages((current) => [...current, ...nextImages]);
+    e.target.value = "";
+  }
+
+  function removeImage(index: number) {
+    setSelectedImages((current) => {
+      URL.revokeObjectURL(current[index].preview);
+      return current.filter((_, imageIndex) => imageIndex !== index);
+    });
+  }
+
   function divideStockEqually() {
     const total = parseInt(totalStockInput, 10);
     if (isNaN(total) || total <= 0) {
@@ -104,15 +157,19 @@ export default function NewProductPage() {
       toast.error("Please add at least one size variant");
       return;
     }
+    if (selectedImages.length === 0) {
+      toast.error("Please add at least one product image");
+      return;
+    }
 
     setLoading(true);
     const formData = new FormData(e.currentTarget);
 
     try {
+      const imageUrls = await Promise.all(selectedImages.map(({ file }) => uploadToCloudinary(file)));
+
       await createProduct({
         name: formData.get("name") as string,
-        productCode: formData.get("productCode") as string || undefined,
-        designNumber: formData.get("designNumber") as string || undefined,
         categoryId: formData.get("categoryId") as string || null,
         brand: formData.get("brand") as string || undefined,
         gender: formData.get("gender") as string || undefined,
@@ -121,9 +178,9 @@ export default function NewProductPage() {
         sellingPrice: parseFloat(formData.get("sellingPrice") as string) || 0,
         mrp: parseFloat(formData.get("mrp") as string) || 0,
         gstPercent: parseFloat(formData.get("gstPercent") as string) || 5,
-        hsnCode: formData.get("hsnCode") as string || undefined,
         unit: "pair",
         minStock: parseInt(formData.get("minStock") as string) || 10,
+        imageUrls,
         description: formData.get("description") as string || undefined,
         isActive: true,
         variants: variants.map((v) => ({
@@ -160,14 +217,6 @@ export default function NewProductPage() {
               <div className="space-y-2">
                 <Label htmlFor="name">Product Name *</Label>
                 <Input id="name" name="name" placeholder="e.g. School Shoe A" required />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="designNumber">Design Number</Label>
-                <Input id="designNumber" name="designNumber" placeholder="e.g. 102" />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="productCode">Product Code</Label>
-                <Input id="productCode" name="productCode" placeholder="Auto-generated if empty" />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="categoryId">Category</Label>
@@ -225,11 +274,7 @@ export default function NewProductPage() {
                 </select>
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="hsnCode">HSN Code</Label>
-                <Input id="hsnCode" name="hsnCode" placeholder="e.g. 6403" />
-              </div>
+            <div className="grid grid-cols-1 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="minStock">Min Stock Alert</Label>
                 <Input id="minStock" name="minStock" type="number" min="0" defaultValue="10" />
@@ -329,6 +374,31 @@ export default function NewProductPage() {
               <p className="text-sm text-muted-foreground">
                 Select a size template or add custom sizes. At least one size is required.
               </p>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Images */}
+        <Card>
+          <CardHeader><CardTitle className="text-base">Product Images *</CardTitle></CardHeader>
+          <CardContent className="space-y-4">
+            <label htmlFor="product-images" className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed p-6 text-center hover:bg-muted/40">
+              <ImagePlus className="h-8 w-8 text-muted-foreground" />
+              <span className="text-sm font-medium">Add one or more product images</span>
+              <span className="text-xs text-muted-foreground">JPG, PNG, or WEBP</span>
+              <input id="product-images" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={handleImageChange} className="sr-only" />
+            </label>
+            {selectedImages.length > 0 && (
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {selectedImages.map((image, index) => (
+                  <div key={`${image.file.name}-${index}`} className="relative aspect-square overflow-hidden rounded-md border">
+                    <Image src={image.preview} alt={image.file.name} fill sizes="(max-width: 640px) 50vw, 25vw" className="object-cover" unoptimized />
+                    <button type="button" onClick={() => removeImage(index)} aria-label={`Remove ${image.file.name}`} className="absolute right-1 top-1 rounded-full bg-black/70 p-1 text-white hover:bg-black">
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
             )}
           </CardContent>
         </Card>

@@ -8,7 +8,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
 import { Loader2, Plus, X, ArrowLeft } from "lucide-react";
 import { updateProduct } from "@/server/actions/products";
 import { GST_RATES, GENDER_OPTIONS } from "@/lib/constants";
@@ -146,8 +145,6 @@ export function EditProductForm({ product, categories, sizeTemplates }: EditProd
     try {
       await updateProduct(product.id, {
         name: formData.get("name") as string,
-        productCode: (formData.get("productCode") as string) || undefined,
-        designNumber: (formData.get("designNumber") as string) || undefined,
         categoryId: (formData.get("categoryId") as string) || null,
         brand: (formData.get("brand") as string) || undefined,
         gender: (formData.get("gender") as string) || undefined,
@@ -156,7 +153,6 @@ export function EditProductForm({ product, categories, sizeTemplates }: EditProd
         sellingPrice: parseFloat(formData.get("sellingPrice") as string) || 0,
         mrp: parseFloat(formData.get("mrp") as string) || 0,
         gstPercent: parseFloat(formData.get("gstPercent") as string) || 5,
-        hsnCode: (formData.get("hsnCode") as string) || undefined,
         unit: "pair",
         minStock: parseInt(formData.get("minStock") as string) || 10,
         description: (formData.get("description") as string) || undefined,
@@ -201,14 +197,6 @@ export function EditProductForm({ product, categories, sizeTemplates }: EditProd
               <div className="space-y-2">
                 <Label htmlFor="name">Product Name *</Label>
                 <Input id="name" name="name" defaultValue={product.name} required />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="designNumber">Design Number</Label>
-                <Input id="designNumber" name="designNumber" defaultValue={product.designNumber || ""} />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="productCode">Product Code</Label>
-                <Input id="productCode" name="productCode" defaultValue={product.productCode || ""} />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="categoryId">Category</Label>
@@ -312,11 +300,7 @@ export function EditProductForm({ product, categories, sizeTemplates }: EditProd
                 </select>
               </div>
             </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="hsnCode">HSN Code</Label>
-                <Input id="hsnCode" name="hsnCode" defaultValue={product.hsnCode || ""} />
-              </div>
+            <div className="grid grid-cols-1 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="minStock">Min Stock Alert</Label>
                 <Input id="minStock" name="minStock" type="number" min="0" defaultValue={product.minStock} />

@@ -131,6 +131,7 @@ model Product {
   unit          String   @default("pair")
   minStock      Int      @default(10)
   imageUrl      String?
+  imageUrls     String[] @default([])
   description   String?
   isActive      Boolean  @default(true)
   createdAt     DateTime @default(now())
