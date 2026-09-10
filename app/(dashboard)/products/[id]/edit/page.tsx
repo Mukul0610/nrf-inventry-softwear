@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { getProduct, getCategories, getSizeTemplates } from "@/server/actions/products";
 import { EditProductForm } from "./edit-form";
-
+//just a comment
 export default async function EditProductPage({
   params,
 }: {
