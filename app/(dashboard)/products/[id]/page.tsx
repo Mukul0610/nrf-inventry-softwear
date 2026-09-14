@@ -7,6 +7,7 @@ import { LinkButton } from "@/components/ui/link-button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ArrowLeft, Download, Edit } from "lucide-react";
 import { AddStockButton } from "@/components/products/add-stock-button";
+import { HiddenPurchasePrice } from "@/components/products/hidden-purchase-price";
 
 export default async function ProductDetailPage({
   params,
@@ -60,7 +61,7 @@ export default async function ProductDetailPage({
         </CardContent></Card>
         <Card><CardContent className="p-4">
           <p className="text-xs text-muted-foreground">Purchase Price</p>
-          <p className="text-lg font-bold">{formatINR(toNumber(product.purchasePrice))}</p>
+          <HiddenPurchasePrice value={toNumber(product.purchasePrice)} />
         </CardContent></Card>
         <Card><CardContent className="p-4">
           <p className="text-xs text-muted-foreground">Selling Price</p>

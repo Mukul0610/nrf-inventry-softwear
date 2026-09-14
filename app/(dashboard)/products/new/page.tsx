@@ -157,11 +157,6 @@ export default function NewProductPage() {
       toast.error("Please add at least one size variant");
       return;
     }
-    if (selectedImages.length === 0) {
-      toast.error("Please add at least one product image");
-      return;
-    }
-
     setLoading(true);
     const formData = new FormData(e.currentTarget);
 
@@ -380,7 +375,7 @@ export default function NewProductPage() {
 
         {/* Images */}
         <Card>
-          <CardHeader><CardTitle className="text-base">Product Images *</CardTitle></CardHeader>
+          <CardHeader><CardTitle className="text-base">Product Images (Optional)</CardTitle></CardHeader>
           <CardContent className="space-y-4">
             <label htmlFor="product-images" className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border border-dashed p-6 text-center hover:bg-muted/40">
               <ImagePlus className="h-8 w-8 text-muted-foreground" />

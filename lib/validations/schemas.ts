@@ -18,7 +18,7 @@ export const productSchema = z.object({
   hsnCode: z.string().max(20).optional(),
   unit: z.string().default("pair"),
   minStock: z.coerce.number().int().min(0).default(10),
-  imageUrls: z.array(z.string().url()).min(1, "At least one product image is required"),
+  imageUrls: z.array(z.string().url()).default([]),
   description: z.string().max(1000).optional(),
   isActive: z.boolean().default(true),
 });
