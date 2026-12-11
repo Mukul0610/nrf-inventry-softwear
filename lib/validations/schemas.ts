@@ -104,6 +104,7 @@ export const createSaleSchema = z.object({
   customerName: z.string().optional(),
   items: z.array(saleItemSchema).min(1, "At least one item is required"),
   invoiceDiscount: z.coerce.number().min(0).default(0),
+  logisticRent: z.coerce.number().min(0).default(0),
   paidAmount: z.coerce.number().min(0).default(0),
   paymentMethod: z.string().default("CASH"),
   gstType: z.enum(["INCLUSIVE", "EXCLUSIVE"]).default("EXCLUSIVE"),

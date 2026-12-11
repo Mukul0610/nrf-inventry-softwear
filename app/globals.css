@@ -131,8 +131,14 @@
 
 /* Print styles - only show invoice content */
 @media print {
+  @page {
+    size: A4;
+    margin: 10mm;
+  }
   body {
     background: white !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
   nav, aside, [data-slot="sheet-trigger"],
   [class*="bottom-0"], [class*="fixed"],
@@ -142,6 +148,16 @@
   main {
     margin: 0 !important;
     padding: 0 !important;
+  }
+  main > div {
+    padding: 0 !important;
+    max-width: 100% !important;
+  }
+  #invoice-content {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    box-shadow: none !important;
   }
   .print-border-0 {
     border: none !important;

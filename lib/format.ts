@@ -83,6 +83,92 @@ export function formatDateTime(date: Date | string): string {
   });
 }
 
+export function formatDay(date: Date | string): string {
+  const d = typeof date === "string" ? new Date(date) : date;
+  return d.toLocaleDateString("en-IN", {
+    weekday: "long",
+  });
+}
+
+// ─── Number to Indian Currency Words ────────────────────────
+
+const ONES = [
+  "", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine",
+  "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen",
+  "Seventeen", "Eighteen", "Nineteen",
+];
+
+const TENS = [
+  "", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety",
+];
+
+function convertTwoDigits(n: number): string {
+  if (n === 0) return "";
+  if (n < 20) return ONES[n];
+  const ten = Math.floor(n / 10);
+  const one = n % 10;
+  return one > 0 ? `${TENS[ten]} ${ONES[one]}` : TENS[ten];
+}
+
+function convertThreeDigits(n: number): string {
+  if (n === 0) return "";
+  const hundred = Math.floor(n / 100);
+  const rest = n % 100;
+  const parts: string[] = [];
+  if (hundred > 0) parts.push(`${ONES[hundred]} Hundred`);
+  if (rest > 0) parts.push(convertTwoDigits(rest));
+  return parts.join(" ");
+}
+
+function integerToIndianWords(num: number): string {
+  if (num === 0) return "Zero";
+  const parts: string[] = [];
+
+  const crore = Math.floor(num / 10000000);
+  const lakh = Math.floor((num % 10000000) / 100000);
+  const thousand = Math.floor((num % 100000) / 1000);
+  const remainder = num % 1000;
+
+  if (crore > 0) {
+    parts.push(`${crore > 99 ? integerToIndianWords(crore) : convertTwoDigits(crore)} Crore`);
+  }
+  if (lakh > 0) {
+    parts.push(`${convertTwoDigits(lakh)} Lakh`);
+  }
+  if (thousand > 0) {
+    parts.push(`${convertTwoDigits(thousand)} Thousand`);
+  }
+  if (remainder > 0) {
+    parts.push(convertThreeDigits(remainder));
+  }
+
+  return parts.join(" ");
+}
+
+export function numberToIndianWords(value: number | string | DecimalLike): string {
+  const num = toNumber(value);
+  if (isNaN(num) || num === 0) return "Rupees Zero Only";
+
+  const isNegative = num < 0;
+  const absNum = Math.abs(num);
+  const rupees = Math.floor(absNum);
+  const paise = Math.round((absNum - rupees) * 100);
+
+  const rupeeWords = rupees > 0 ? integerToIndianWords(rupees) : "";
+  const paiseWords = paise > 0 ? convertTwoDigits(paise) : "";
+
+  let result = "";
+  if (rupeeWords && paiseWords) {
+    result = `Rupees ${rupeeWords} and ${paiseWords} Paise Only`;
+  } else if (rupeeWords) {
+    result = `Rupees ${rupeeWords} Only`;
+  } else {
+    result = `${paiseWords} Paise Only`;
+  }
+
+  return isNegative ? `Minus ${result}` : result;
+}
+
 // ─── Decimal Helpers ────────────────────────────────────────
 
 export function toNumber(val: DecimalLike | number | string | null | undefined): number {

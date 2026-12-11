@@ -1,3 +1,11 @@
+// ─── Shop Details ───────────────────────────────────────────
+
+export const SHOP_DETAILS = {
+  name: "New Rai Footwear (Sagar M.P)",
+  mobile: "8770073186",
+  footer: "Thank you for your business!",
+} as const;
+
 // ─── Navigation Items ───────────────────────────────────────
 
 export const NAV_ITEMS = [

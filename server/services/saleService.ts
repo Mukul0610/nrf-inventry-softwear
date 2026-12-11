@@ -73,7 +73,8 @@ export async function createSale(
       businessState,
       customerState,
       data.invoiceDiscount,
-      data.gstType
+      data.gstType,
+      data.logisticRent
     );
 
     // 5. Determine payment status
@@ -96,6 +97,7 @@ export async function createSale(
         cgst: totals.cgst,
         sgst: totals.sgst,
         igst: totals.igst,
+        logisticRent: totals.logisticRent,
         roundOff: totals.roundOff,
         grandTotal: totals.grandTotal,
         paidAmount,

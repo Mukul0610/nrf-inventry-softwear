@@ -116,6 +116,7 @@ export interface InvoiceTotals {
   sgst: number;
   igst: number;
   totalTax: number;
+  logisticRent: number;
   roundOff: number;
   grandTotal: number;
 }
@@ -125,13 +126,15 @@ export function calculateInvoiceTotals(
   businessState: string,
   customerState: string | null | undefined,
   invoiceDiscount: number = 0,
-  gstType: "INCLUSIVE" | "EXCLUSIVE" = "EXCLUSIVE"
+  gstType: "INCLUSIVE" | "EXCLUSIVE" = "EXCLUSIVE",
+  logisticRent: number = 0
 ): InvoiceTotals {
   const subtotal = items.reduce((sum, item) => sum + item.quantity * item.rate, 0);
   const totalItemDiscount = items.reduce((sum, item) => sum + item.discountAmount, 0);
   const totalDiscount = totalItemDiscount + invoiceDiscount;
   const taxableAmount = items.reduce((sum, item) => sum + item.taxableAmount, 0);
   const totalGstAmount = items.reduce((sum, item) => sum + item.gstAmount, 0);
+  const safeLogisticRent = Math.max(0, Number(logisticRent) || 0);
 
   const isSameState = !customerState || businessState.toLowerCase() === customerState.toLowerCase();
   
@@ -146,7 +149,7 @@ export function calculateInvoiceTotals(
     igst = totalGstAmount;
   }
 
-  const beforeRound = taxableAmount + totalGstAmount;
+  const beforeRound = taxableAmount + totalGstAmount + safeLogisticRent;
   const roundOff = Math.round(beforeRound) - beforeRound;
   const grandTotal = Math.round(beforeRound);
 
@@ -158,6 +161,7 @@ export function calculateInvoiceTotals(
     sgst: roundTo2(sgst),
     igst: roundTo2(igst),
     totalTax: roundTo2(totalGstAmount),
+    logisticRent: roundTo2(safeLogisticRent),
     roundOff: roundTo2(roundOff),
     grandTotal,
   };

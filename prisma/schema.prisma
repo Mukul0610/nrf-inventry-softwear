@@ -339,6 +339,7 @@ model Sale {
   cgst            Decimal       @default(0) @db.Decimal(12, 2)
   sgst            Decimal       @default(0) @db.Decimal(12, 2)
   igst            Decimal       @default(0) @db.Decimal(12, 2)
+  logisticRent    Decimal       @default(0) @db.Decimal(12, 2)
   roundOff        Decimal       @default(0) @db.Decimal(12, 2)
   grandTotal      Decimal       @default(0) @db.Decimal(12, 2)
   paidAmount      Decimal       @default(0) @db.Decimal(12, 2)

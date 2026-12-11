@@ -14,7 +14,7 @@ import { searchProducts } from "@/server/actions/products";
 import { searchCustomers } from "@/server/actions/customers";
 import { createSaleAction } from "@/server/actions/sales";
 import { calculateLineItem, calculateInvoiceTotals } from "@/lib/calculations/invoice";
-import { formatINR } from "@/lib/format";
+import { formatINR, formatDate, formatDay, numberToIndianWords } from "@/lib/format";
 import { PAYMENT_METHODS } from "@/lib/constants";
 import { toast } from "sonner";
 
@@ -109,6 +109,7 @@ export default function NewSalePage() {
   const [customerResults, setCustomerResults] = useState<CustomerResult[]>([]);
   const [selectedCustomer, setSelectedCustomer] = useState<CustomerResult | null>(null);
   const [isWalkIn, setIsWalkIn] = useState(false);
+  const [walkInName, setWalkInName] = useState("");
 
   // Products cache for dropdowns
   const [allProducts, setAllProducts] = useState<ProductResult[]>([]);
@@ -119,6 +120,7 @@ export default function NewSalePage() {
   );
 
   // Bill payment state
+  const [logisticRent, setLogisticRent] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("CASH");
   const [paidAmount, setPaidAmount] = useState("");
   const [gstType] = useState<"INCLUSIVE" | "EXCLUSIVE">("EXCLUSIVE");
@@ -223,12 +225,15 @@ export default function NewSalePage() {
     };
   });
 
+  const logisticRentNum = Math.max(0, parseFloat(logisticRent) || 0);
+
   const totals = calculateInvoiceTotals(
     calculatedItems.map((i) => i.calc),
     "",
     null,
     0,
-    gstType
+    gstType,
+    logisticRentNum
   );
 
   const paid = parseFloat(paidAmount) || 0;
@@ -249,7 +254,7 @@ export default function NewSalePage() {
     try {
       const result = await createSaleAction({
         customerId: selectedCustomer?.id || null,
-        customerName: isWalkIn ? "Walk-in Customer" : selectedCustomer?.name,
+        customerName: isWalkIn ? (walkInName.trim() || "Walk-in Customer") : selectedCustomer?.name,
         items: activeItems.map((item) => ({
           productVariantId: item.productVariantId || "00000000-0000-0000-0000-000000000000",
           productName: item.productName,
@@ -261,6 +266,7 @@ export default function NewSalePage() {
           discountPercent: Number(item.discountPercent) || 0,
           gstPercent: Number(item.gstPercent) || 5,
         })),
+        logisticRent: logisticRentNum,
         paidAmount: paid,
         paymentMethod,
         gstType,
@@ -282,10 +288,15 @@ export default function NewSalePage() {
   return (
     <div className="space-y-4 max-w-[1600px] mx-auto pb-10">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between flex-wrap gap-2">
         <div className="flex items-center gap-2">
           <FileSpreadsheet className="h-6 w-6 text-primary" />
-          <h1 className="text-2xl font-bold tracking-tight">New Sale (Billing Sheet)</h1>
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight">New Sale (Billing Sheet)</h1>
+            <p className="text-xs text-muted-foreground">
+              {formatDate(new Date())} • {formatDay(new Date())}
+            </p>
+          </div>
         </div>
         {activeItems.length > 0 && (
           <div className="flex items-center gap-3 bg-muted/50 px-3 py-1.5 rounded-lg border text-xs">
@@ -321,12 +332,18 @@ export default function NewSalePage() {
                   </Button>
                 </div>
               ) : isWalkIn ? (
-                <div className="flex items-center justify-between bg-secondary/50 border rounded-lg p-2.5">
-                  <div className="flex items-center gap-2">
-                    <span className="font-semibold text-sm">Walk-in Customer</span>
-                    <Badge variant="outline" className="text-[10px]">Counter Sale</Badge>
+                <div className="flex items-center justify-between gap-2 flex-wrap bg-secondary/50 border rounded-lg p-2.5">
+                  <div className="flex items-center gap-2 flex-1 min-w-[200px]">
+                    <Input
+                      type="text"
+                      placeholder="Customer Name (optional, default: Walk-in Customer)"
+                      value={walkInName}
+                      onChange={(e) => setWalkInName(e.target.value)}
+                      className="h-8 text-xs bg-background"
+                    />
+                    <Badge variant="outline" className="text-[10px] shrink-0">Counter Sale</Badge>
                   </div>
-                  <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={() => setIsWalkIn(false)}>
+                  <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={() => { setIsWalkIn(false); setWalkInName(""); }}>
                     Change
                   </Button>
                 </div>
@@ -531,6 +548,21 @@ export default function NewSalePage() {
                     <span>{formatINR(totals.igst)}</span>
                   </div>
                 )}
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <Label htmlFor="logistic-rent" className="text-xs text-muted-foreground shrink-0">
+                    Logistic Rent (₹)
+                  </Label>
+                  <Input
+                    id="logistic-rent"
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={logisticRent}
+                    onChange={(e) => setLogisticRent(e.target.value)}
+                    placeholder="0.00"
+                    className="h-7 w-28 text-xs text-right font-mono"
+                  />
+                </div>
                 {totals.roundOff !== 0 && (
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Round Off</span>
@@ -542,6 +574,11 @@ export default function NewSalePage() {
                   <span>Grand Total</span>
                   <span className="text-primary">{formatINR(totals.grandTotal)}</span>
                 </div>
+                {totals.grandTotal > 0 && (
+                  <p className="text-[11px] text-muted-foreground italic leading-snug">
+                    {numberToIndianWords(totals.grandTotal)}
+                  </p>
+                )}
               </div>
 
               <Separator />
