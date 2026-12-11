@@ -239,3 +239,30 @@ export function getWhatsAppUrl(phone: string, message: string): string {
 export function getWhatsAppShareUrl(message: string): string {
   return `https://wa.me/?text=${encodeURIComponent(message)}`;
 }
+
+// ─── Logistic Rent Note Helpers (No Schema Change) ──────────
+
+const LOGISTIC_RENT_REGEX = /\[LOGISTIC_RENT:([0-9]+(?:\.[0-9]+)?)\]/;
+
+export function encodeLogisticRentInNotes(
+  notes: string | null | undefined,
+  logisticRent: number
+): string | undefined {
+  const cleaned = (notes || "").replace(LOGISTIC_RENT_REGEX, "").trim();
+  if (!logisticRent || logisticRent <= 0) {
+    return cleaned || undefined;
+  }
+  const tag = `[LOGISTIC_RENT:${logisticRent}]`;
+  return cleaned ? `${tag} ${cleaned}` : tag;
+}
+
+export function parseLogisticRentFromNotes(notes: string | null | undefined): {
+  logisticRent: number;
+  cleanNotes: string | null;
+} {
+  if (!notes) return { logisticRent: 0, cleanNotes: null };
+  const match = notes.match(LOGISTIC_RENT_REGEX);
+  const logisticRent = match ? parseFloat(match[1]) || 0 : 0;
+  const cleanNotes = notes.replace(LOGISTIC_RENT_REGEX, "").trim() || null;
+  return { logisticRent, cleanNotes };
+}

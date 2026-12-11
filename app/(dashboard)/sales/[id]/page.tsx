@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { getSale } from "@/server/actions/sales";
-import { toNumber } from "@/lib/format";
+import { toNumber, parseLogisticRentFromNotes } from "@/lib/format";
 import { PrintableBill } from "@/components/sales/printable-bill";
 import type { PrintableBillData } from "@/components/sales/bill-types";
 
@@ -12,6 +12,8 @@ export default async function SaleDetailPage({
   const { id } = await params;
   const sale = await getSale(id);
   if (!sale) notFound();
+
+  const { logisticRent, cleanNotes } = parseLogisticRentFromNotes(sale.notes);
 
   const billData: PrintableBillData = {
     id: sale.id,
@@ -30,14 +32,14 @@ export default async function SaleDetailPage({
     cgst: toNumber(sale.cgst),
     sgst: toNumber(sale.sgst),
     igst: toNumber(sale.igst),
-    logisticRent: toNumber(sale.logisticRent),
+    logisticRent,
     roundOff: toNumber(sale.roundOff),
     grandTotal: toNumber(sale.grandTotal),
     paidAmount: toNumber(sale.paidAmount),
     balanceAmount: toNumber(sale.balanceAmount),
     paymentStatus: sale.paymentStatus,
     paymentMethod: sale.paymentMethod ?? null,
-    notes: sale.notes ?? null,
+    notes: cleanNotes,
     items: sale.items.map((item) => ({
       id: item.id,
       productName: item.productName,

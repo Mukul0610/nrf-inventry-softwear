@@ -13,6 +13,8 @@ import {
 } from "@/lib/format";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { LinkButton } from "@/components/ui/link-button";
 import { ArrowLeft, Download, IndianRupee, Loader2, MessageCircle, Printer } from "lucide-react";
 import { toast } from "sonner";
@@ -24,14 +26,29 @@ interface PrintableBillProps {
 
 export function PrintableBill({ bill }: PrintableBillProps) {
   const [downloading, setDownloading] = useState(false);
+  const [logisticRentInput, setLogisticRentInput] = useState<string>(
+    bill.logisticRent > 0 ? String(bill.logisticRent) : ""
+  );
 
-  const totalPairs = bill.items.reduce((sum, item) => sum + item.quantity, 0);
-  const dateStr = formatDate(bill.saleDate);
-  const dayStr = formatDay(bill.saleDate);
-  const grandTotalWords = numberToIndianWords(bill.grandTotal);
+  const currentLogisticRent = Math.max(0, parseFloat(logisticRentInput) || 0);
+  const logisticDelta = currentLogisticRent - bill.logisticRent;
+  const effectiveGrandTotal = Math.round(bill.grandTotal + logisticDelta);
+  const effectiveBalance = Math.max(0, effectiveGrandTotal - bill.paidAmount);
 
-  const whatsappMessage = buildWhatsAppBillMessage(bill);
-  const phoneForWhatsApp = bill.customerWhatsapp || bill.customerPhone;
+  const effectiveBill: PrintableBillData = {
+    ...bill,
+    logisticRent: currentLogisticRent,
+    grandTotal: effectiveGrandTotal,
+    balanceAmount: effectiveBalance,
+  };
+
+  const totalPairs = effectiveBill.items.reduce((sum, item) => sum + item.quantity, 0);
+  const dateStr = formatDate(effectiveBill.saleDate);
+  const dayStr = formatDay(effectiveBill.saleDate);
+  const grandTotalWords = numberToIndianWords(effectiveBill.grandTotal);
+
+  const whatsappMessage = buildWhatsAppBillMessage(effectiveBill);
+  const phoneForWhatsApp = effectiveBill.customerWhatsapp || effectiveBill.customerPhone;
   const whatsappUrl = phoneForWhatsApp
     ? getWhatsAppUrl(phoneForWhatsApp, whatsappMessage)
     : getWhatsAppShareUrl(whatsappMessage);
@@ -48,7 +65,7 @@ export function PrintableBill({ bill }: PrintableBillProps) {
         import("./bill-pdf"),
       ]);
 
-      const blob = await pdf(<BillPdfDocument bill={bill} />).toBlob();
+      const blob = await pdf(<BillPdfDocument bill={effectiveBill} />).toBlob();
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
@@ -94,34 +111,52 @@ export function PrintableBill({ bill }: PrintableBillProps) {
       </div>
 
       {/* Action Buttons (Hidden in Print) */}
-      <div className="flex gap-2 flex-wrap no-print">
-        <Button onClick={handlePrint} variant="default" size="sm">
-          <Printer className="mr-2 h-4 w-4" /> Print Bill
-        </Button>
+      <div className="flex gap-2 flex-wrap items-center justify-between no-print">
+        <div className="flex gap-2 flex-wrap">
+          <Button onClick={handlePrint} variant="default" size="sm">
+            <Printer className="mr-2 h-4 w-4" /> Print Bill
+          </Button>
 
-        <Button onClick={handleDownloadPdf} variant="outline" size="sm" disabled={downloading}>
-          {downloading ? (
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-          ) : (
-            <Download className="mr-2 h-4 w-4" />
+          <Button onClick={handleDownloadPdf} variant="outline" size="sm" disabled={downloading}>
+            {downloading ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : (
+              <Download className="mr-2 h-4 w-4" />
+            )}
+            Download PDF
+          </Button>
+
+          <a
+            href={whatsappUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center justify-center rounded-md text-sm font-medium border border-green-600/30 bg-green-600 text-white hover:bg-green-700 h-8 px-3 transition-colors"
+          >
+            <MessageCircle className="mr-2 h-4 w-4" /> Share on WhatsApp
+          </a>
+
+          {bill.paymentStatus !== "PAID" && bill.customerId && (
+            <LinkButton href={`/payments?customerId=${bill.customerId}`} variant="secondary" size="sm">
+              <IndianRupee className="mr-2 h-4 w-4" /> Record Payment
+            </LinkButton>
           )}
-          Download PDF
-        </Button>
+        </div>
 
-        <a
-          href={whatsappUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center justify-center rounded-md text-sm font-medium border border-green-600/30 bg-green-600 text-white hover:bg-green-700 h-8 px-3 transition-colors"
-        >
-          <MessageCircle className="mr-2 h-4 w-4" /> Share on WhatsApp
-        </a>
-
-        {bill.paymentStatus !== "PAID" && bill.customerId && (
-          <LinkButton href={`/payments?customerId=${bill.customerId}`} variant="secondary" size="sm">
-            <IndianRupee className="mr-2 h-4 w-4" /> Record Payment
-          </LinkButton>
-        )}
+        <div className="flex items-center gap-2 bg-muted/40 border rounded-md px-2.5 py-1">
+          <Label htmlFor="bill-logistic-rent" className="text-xs font-medium text-muted-foreground whitespace-nowrap">
+            Logistic Rent (₹):
+          </Label>
+          <Input
+            id="bill-logistic-rent"
+            type="number"
+            min={0}
+            step="0.01"
+            value={logisticRentInput}
+            onChange={(e) => setLogisticRentInput(e.target.value)}
+            placeholder="0.00"
+            className="h-7 w-24 text-xs text-right font-mono bg-background"
+          />
+        </div>
       </div>
 
       {/* Printable Bill Sheet */}
@@ -289,34 +324,34 @@ export function PrintableBill({ bill }: PrintableBillProps) {
 
             <div className="flex justify-between">
               <span className="text-neutral-600">Logistic Rent</span>
-              <span className="font-mono font-medium">{formatINR(bill.logisticRent)}</span>
+              <span className="font-mono font-medium">{formatINR(effectiveBill.logisticRent)}</span>
             </div>
 
-            {bill.roundOff !== 0 && (
+            {effectiveBill.roundOff !== 0 && (
               <div className="flex justify-between">
                 <span className="text-neutral-600">Round Off</span>
-                <span className="font-mono">{formatINR(bill.roundOff)}</span>
+                <span className="font-mono">{formatINR(effectiveBill.roundOff)}</span>
               </div>
             )}
 
             <div className="flex justify-between items-center border-y-2 border-neutral-900 py-2 my-1 bg-neutral-50 print:bg-white px-2 -mx-2">
               <span className="text-base font-extrabold text-neutral-950">Grand Total</span>
               <span className="text-lg font-extrabold font-mono text-neutral-950">
-                {formatINR(bill.grandTotal)}
+                {formatINR(effectiveBill.grandTotal)}
               </span>
             </div>
 
             <div className="flex justify-between text-xs pt-1">
               <span className="text-neutral-600">Paid Amount</span>
               <span className="font-mono font-semibold text-green-700">
-                {formatINR(bill.paidAmount)}
+                {formatINR(effectiveBill.paidAmount)}
               </span>
             </div>
 
-            {bill.balanceAmount > 0 && (
+            {effectiveBill.balanceAmount > 0 && (
               <div className="flex justify-between text-xs font-semibold text-orange-700">
                 <span>Balance Due</span>
-                <span className="font-mono">{formatINR(bill.balanceAmount)}</span>
+                <span className="font-mono">{formatINR(effectiveBill.balanceAmount)}</span>
               </div>
             )}
           </div>

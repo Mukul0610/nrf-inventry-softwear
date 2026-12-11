@@ -2,7 +2,7 @@ import { prisma } from "@/lib/db";
 import { calculateLineItem, calculateInvoiceTotals } from "@/lib/calculations/invoice";
 import { decreaseStock } from "./inventoryService";
 import * as customerLedger from "./customerLedgerService";
-import { toNumber } from "@/lib/format";
+import { toNumber, encodeLogisticRentInNotes } from "@/lib/format";
 import type { CreateSaleData } from "@/lib/validations/schemas";
 
 /**
@@ -97,7 +97,6 @@ export async function createSale(
         cgst: totals.cgst,
         sgst: totals.sgst,
         igst: totals.igst,
-        logisticRent: totals.logisticRent,
         roundOff: totals.roundOff,
         grandTotal: totals.grandTotal,
         paidAmount,
@@ -105,7 +104,7 @@ export async function createSale(
         paymentMethod: data.paymentMethod,
         paymentStatus: paymentStatus as "PAID" | "PARTIAL" | "CREDIT",
         gstType: data.gstType,
-        notes: data.notes,
+        notes: encodeLogisticRentInNotes(data.notes, totals.logisticRent),
         createdBy: userId,
         items: {
           create: calculatedItems.map((item) => ({
