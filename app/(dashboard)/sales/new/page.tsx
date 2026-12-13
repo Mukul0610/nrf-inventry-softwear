@@ -95,7 +95,7 @@ function createEmptyRow(index: number): SheetRow {
     sellingPrice: "",
     quantity: "",
     discountPercent: 0,
-    gstPercent: 5,
+    gstPercent: 0,
     availableStock: 0,
   };
 }
@@ -160,7 +160,7 @@ export default function NewSalePage() {
     const firstVariant = product.variants[0];
     const sizeRange = extractSizeRange(product.variants);
     const defaultPrice = Number(product.sellingPrice) || (firstVariant ? Number(firstVariant.sellingPrice) : 0);
-    const defaultGst = Number(product.gstPercent) || 5;
+    const defaultGst = 0;
 
     setSheetRows((prev) => {
       const newRows = [...prev];
@@ -264,7 +264,7 @@ export default function NewSalePage() {
           quantity: Number(item.quantity) || 1,
           rate: Number(item.sellingPrice) || 0,
           discountPercent: Number(item.discountPercent) || 0,
-          gstPercent: Number(item.gstPercent) || 5,
+          gstPercent: 0,
         })),
         logisticRent: logisticRentNum,
         paidAmount: paid,
@@ -524,28 +524,6 @@ export default function NewSalePage() {
                   <div className="flex justify-between text-green-600">
                     <span>Discount</span>
                     <span>-{formatINR(totals.totalDiscount)}</span>
-                  </div>
-                )}
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Taxable Amount</span>
-                  <span>{formatINR(totals.taxableAmount)}</span>
-                </div>
-                {totals.cgst > 0 && (
-                  <>
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">CGST (2.5%)</span>
-                      <span>{formatINR(totals.cgst)}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-muted-foreground">SGST (2.5%)</span>
-                      <span>{formatINR(totals.sgst)}</span>
-                    </div>
-                  </>
-                )}
-                {totals.igst > 0 && (
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">IGST (5%)</span>
-                    <span>{formatINR(totals.igst)}</span>
                   </div>
                 )}
                 <div className="flex items-center justify-between gap-2 pt-1">

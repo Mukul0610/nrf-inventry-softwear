@@ -18,8 +18,13 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFFFF",
   },
   outerBox: {
+    flex: 1,
+    flexDirection: "column",
     borderWidth: 1.2,
     borderColor: "#111827",
+  },
+  itemsSection: {
+    flexGrow: 1,
   },
   header: {
     paddingVertical: 12,
@@ -28,13 +33,6 @@ const styles = StyleSheet.create({
     borderBottomColor: "#111827",
     alignItems: "center",
     backgroundColor: "#F9FAFB",
-  },
-  billTitle: {
-    fontSize: 8.5,
-    letterSpacing: 1.5,
-    textTransform: "uppercase",
-    color: "#4B5563",
-    marginBottom: 4,
   },
   shopName: {
     fontSize: 18,
@@ -54,14 +52,15 @@ const styles = StyleSheet.create({
     borderBottomColor: "#111827",
   },
   metaColLeft: {
-    width: "58%",
+    width: "64%",
     padding: 10,
     borderRightWidth: 1,
     borderRightColor: "#111827",
   },
   metaColRight: {
-    width: "42%",
+    width: "36%",
     padding: 10,
+    justifyContent: "center",
   },
   metaLabel: {
     fontSize: 8,
@@ -233,12 +232,11 @@ export function BillPdfDocument({ bill }: BillPdfDocumentProps) {
         <View style={styles.outerBox}>
           {/* Shop Header */}
           <View style={styles.header}>
-            <Text style={styles.billTitle}>Cash / Credit Memo</Text>
             <Text style={styles.shopName}>{SHOP_DETAILS.name}</Text>
-            <Text style={styles.shopMobile}>Mobile: {SHOP_DETAILS.mobile}</Text>
+            <Text style={styles.shopMobile}>Mobile Number: {SHOP_DETAILS.mobile}</Text>
           </View>
 
-          {/* Customer & Bill Metadata */}
+          {/* Customer & Date/Day Metadata */}
           <View style={styles.metaRow}>
             <View style={styles.metaColLeft}>
               <Text style={styles.metaLabel}>Customer Name</Text>
@@ -252,16 +250,9 @@ export function BillPdfDocument({ bill }: BillPdfDocumentProps) {
               {bill.customerAddress ? (
                 <Text style={styles.metaSubText}>{bill.customerAddress}</Text>
               ) : null}
-              {bill.customerGstin ? (
-                <Text style={styles.metaSubText}>GSTIN: {bill.customerGstin}</Text>
-              ) : null}
             </View>
 
             <View style={styles.metaColRight}>
-              <View style={styles.metaLine}>
-                <Text style={styles.metaLineLabel}>Bill No:</Text>
-                <Text style={styles.metaLineValue}>{bill.invoiceNumber}</Text>
-              </View>
               <View style={styles.metaLine}>
                 <Text style={styles.metaLineLabel}>Date:</Text>
                 <Text style={styles.metaLineValue}>{formatDate(bill.saleDate)}</Text>
@@ -270,33 +261,31 @@ export function BillPdfDocument({ bill }: BillPdfDocumentProps) {
                 <Text style={styles.metaLineLabel}>Day:</Text>
                 <Text style={styles.metaLineValue}>{formatDay(bill.saleDate)}</Text>
               </View>
-              <View style={styles.metaLine}>
-                <Text style={styles.metaLineLabel}>Status:</Text>
-                <Text style={styles.metaLineValue}>{bill.paymentStatus}</Text>
+            </View>
+          </View>
+
+          {/* Items Table (Fills Middle Space) */}
+          <View style={styles.itemsSection}>
+            <View style={styles.tableHeader}>
+              <Text style={styles.colSno}>#</Text>
+              <Text style={styles.colItem}>Item Name</Text>
+              <Text style={styles.colPairs}>Pairs</Text>
+              <Text style={styles.colSize}>Size</Text>
+              <Text style={styles.colRate}>Rate</Text>
+              <Text style={styles.colAmount}>Amount</Text>
+            </View>
+
+            {bill.items.map((item, idx) => (
+              <View key={item.id} style={styles.tableRow}>
+                <Text style={styles.colSno}>{idx + 1}</Text>
+                <Text style={styles.colItem}>{item.productName}</Text>
+                <Text style={styles.colPairs}>{item.quantity}</Text>
+                <Text style={styles.colSize}>{item.size}</Text>
+                <Text style={styles.colRate}>{formatPdfRs(item.rate)}</Text>
+                <Text style={styles.colAmount}>{formatPdfRs(item.total)}</Text>
               </View>
-            </View>
+            ))}
           </View>
-
-          {/* Items Table */}
-          <View style={styles.tableHeader}>
-            <Text style={styles.colSno}>#</Text>
-            <Text style={styles.colItem}>Item Name</Text>
-            <Text style={styles.colPairs}>Pairs</Text>
-            <Text style={styles.colSize}>Size</Text>
-            <Text style={styles.colRate}>Rate</Text>
-            <Text style={styles.colAmount}>Amount</Text>
-          </View>
-
-          {bill.items.map((item, idx) => (
-            <View key={item.id} style={styles.tableRow}>
-              <Text style={styles.colSno}>{idx + 1}</Text>
-              <Text style={styles.colItem}>{item.productName}</Text>
-              <Text style={styles.colPairs}>{item.quantity}</Text>
-              <Text style={styles.colSize}>{item.size}</Text>
-              <Text style={styles.colRate}>{formatPdfRs(item.rate)}</Text>
-              <Text style={styles.colAmount}>{formatPdfRs(item.total)}</Text>
-            </View>
-          ))}
 
           {/* Summary & Grand Total in Words */}
           <View style={styles.summaryWrapper}>
@@ -318,26 +307,6 @@ export function BillPdfDocument({ bill }: BillPdfDocumentProps) {
                 <View style={styles.totalRow}>
                   <Text style={styles.totalLabel}>Discount</Text>
                   <Text style={styles.totalValue}>-{formatPdfRs(bill.discountAmount)}</Text>
-                </View>
-              )}
-
-              {bill.cgst > 0 && (
-                <>
-                  <View style={styles.totalRow}>
-                    <Text style={styles.totalLabel}>CGST</Text>
-                    <Text style={styles.totalValue}>{formatPdfRs(bill.cgst)}</Text>
-                  </View>
-                  <View style={styles.totalRow}>
-                    <Text style={styles.totalLabel}>SGST</Text>
-                    <Text style={styles.totalValue}>{formatPdfRs(bill.sgst)}</Text>
-                  </View>
-                </>
-              )}
-
-              {bill.igst > 0 && (
-                <View style={styles.totalRow}>
-                  <Text style={styles.totalLabel}>IGST</Text>
-                  <Text style={styles.totalValue}>{formatPdfRs(bill.igst)}</Text>
                 </View>
               )}
 

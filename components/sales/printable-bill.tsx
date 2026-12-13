@@ -11,7 +11,6 @@ import {
   getWhatsAppUrl,
   numberToIndianWords,
 } from "@/lib/format";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -91,23 +90,11 @@ export function PrintableBill({ bill }: PrintableBillProps) {
           <ArrowLeft className="h-4 w-4" />
         </LinkButton>
         <div className="flex-1 min-w-[180px]">
-          <h1 className="text-2xl font-bold">{bill.invoiceNumber}</h1>
+          <h1 className="text-xl font-bold">{effectiveBill.customerName}</h1>
           <p className="text-sm text-muted-foreground">
             {dateStr} ({dayStr})
           </p>
         </div>
-        <Badge
-          variant={
-            bill.paymentStatus === "PAID"
-              ? "default"
-              : bill.paymentStatus === "PARTIAL"
-                ? "secondary"
-                : "destructive"
-          }
-          className="text-sm"
-        >
-          {bill.paymentStatus}
-        </Badge>
       </div>
 
       {/* Action Buttons (Hidden in Print) */}
@@ -162,14 +149,11 @@ export function PrintableBill({ bill }: PrintableBillProps) {
       {/* Printable Bill Sheet */}
       <div
         id="invoice-content"
-        className="bg-white text-black border-2 border-neutral-900 rounded-sm shadow-sm print:shadow-none print:rounded-none"
+        className="bg-white text-black border-2 border-neutral-900 rounded-sm shadow-sm print:shadow-none print:rounded-none min-h-[780px] print:min-h-[272mm] flex flex-col"
       >
         {/* Shop Header */}
         <div className="border-b-2 border-neutral-900 bg-neutral-50 print:bg-white px-6 py-4 text-center">
-          <p className="text-[11px] uppercase tracking-[0.2em] text-neutral-600 font-medium">
-            Cash / Credit Memo
-          </p>
-          <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-neutral-950 mt-0.5">
+          <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-neutral-950">
             {SHOP_DETAILS.name}
           </h2>
           <p className="text-sm sm:text-base font-semibold text-neutral-800 mt-1">
@@ -179,7 +163,7 @@ export function PrintableBill({ bill }: PrintableBillProps) {
 
         {/* Customer & Date/Day Info */}
         <div className="grid grid-cols-1 sm:grid-cols-12 border-b-2 border-neutral-900">
-          <div className="sm:col-span-7 p-4 sm:border-r-2 border-b sm:border-b-0 border-neutral-900">
+          <div className="sm:col-span-8 p-4 sm:border-r-2 border-b sm:border-b-0 border-neutral-900">
             <p className="text-[11px] uppercase tracking-wider text-neutral-500 font-semibold">
               Customer Name
             </p>
@@ -193,16 +177,9 @@ export function PrintableBill({ bill }: PrintableBillProps) {
             {bill.customerAddress && (
               <p className="text-sm text-neutral-600">{bill.customerAddress}</p>
             )}
-            {bill.customerGstin && (
-              <p className="text-xs text-neutral-700 mt-0.5">GSTIN: {bill.customerGstin}</p>
-            )}
           </div>
 
-          <div className="sm:col-span-5 p-4 space-y-1.5 text-sm">
-            <div className="flex justify-between gap-2">
-              <span className="text-neutral-600">Bill No:</span>
-              <span className="font-bold text-neutral-950">{bill.invoiceNumber}</span>
-            </div>
+          <div className="sm:col-span-4 p-4 flex flex-col justify-center space-y-1.5 text-sm">
             <div className="flex justify-between gap-2">
               <span className="text-neutral-600">Date:</span>
               <span className="font-semibold text-neutral-950">{dateStr}</span>
@@ -211,18 +188,11 @@ export function PrintableBill({ bill }: PrintableBillProps) {
               <span className="text-neutral-600">Day:</span>
               <span className="font-semibold text-neutral-950">{dayStr}</span>
             </div>
-            <div className="flex justify-between gap-2">
-              <span className="text-neutral-600">Payment:</span>
-              <span className="font-semibold text-neutral-950">
-                {bill.paymentStatus}
-                {bill.paymentMethod ? ` (${bill.paymentMethod})` : ""}
-              </span>
-            </div>
           </div>
         </div>
 
-        {/* Items Table */}
-        <div className="overflow-x-auto">
+        {/* Items Table (Fills Middle Space) */}
+        <div className="flex-1 overflow-x-auto flex flex-col">
           <table className="w-full text-sm border-collapse">
             <thead>
               <tr className="bg-neutral-100 print:bg-neutral-100 border-b-2 border-neutral-900 text-neutral-900">
@@ -299,26 +269,6 @@ export function PrintableBill({ bill }: PrintableBillProps) {
               <div className="flex justify-between text-green-700">
                 <span>Discount</span>
                 <span className="font-mono">-{formatINR(bill.discountAmount)}</span>
-              </div>
-            )}
-
-            {bill.cgst > 0 && (
-              <>
-                <div className="flex justify-between">
-                  <span className="text-neutral-600">CGST</span>
-                  <span className="font-mono">{formatINR(bill.cgst)}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-neutral-600">SGST</span>
-                  <span className="font-mono">{formatINR(bill.sgst)}</span>
-                </div>
-              </>
-            )}
-
-            {bill.igst > 0 && (
-              <div className="flex justify-between">
-                <span className="text-neutral-600">IGST</span>
-                <span className="font-mono">{formatINR(bill.igst)}</span>
               </div>
             )}
 

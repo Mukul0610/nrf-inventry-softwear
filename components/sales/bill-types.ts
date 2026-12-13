@@ -51,7 +51,6 @@ export function buildWhatsAppBillMessage(bill: PrintableBillData): string {
     `*${SHOP_DETAILS.name}*`,
     `Mobile: ${SHOP_DETAILS.mobile}`,
     `━━━━━━━━━━━━━━━━━━━━`,
-    `*Bill No:* ${bill.invoiceNumber}`,
     `*Date:* ${dateStr} (${dayStr})`,
     `*Customer:* ${bill.customerName}`,
   ];
@@ -74,13 +73,6 @@ export function buildWhatsAppBillMessage(bill: PrintableBillData): string {
 
   if (bill.discountAmount > 0) {
     lines.push(`*Discount:* -${formatINR(bill.discountAmount)}`);
-  }
-  if (bill.cgst > 0) {
-    lines.push(`*CGST:* ${formatINR(bill.cgst)}`);
-    lines.push(`*SGST:* ${formatINR(bill.sgst)}`);
-  }
-  if (bill.igst > 0) {
-    lines.push(`*IGST:* ${formatINR(bill.igst)}`);
   }
 
   lines.push(`*Logistic Rent:* ${formatINR(bill.logisticRent)}`);
