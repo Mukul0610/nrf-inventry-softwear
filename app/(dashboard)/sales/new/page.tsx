@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -11,7 +11,7 @@ import { Separator } from "@/components/ui/separator";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Loader2, Search, Plus, Trash2, ShoppingCart, User, FileSpreadsheet, Check } from "lucide-react";
 import { searchProducts } from "@/server/actions/products";
-import { searchCustomers } from "@/server/actions/customers";
+import { searchCustomers, getCustomerBasic } from "@/server/actions/customers";
 import { createSaleAction } from "@/server/actions/sales";
 import { calculateLineItem, calculateInvoiceTotals } from "@/lib/calculations/invoice";
 import { formatINR, formatDate, formatDay, numberToIndianWords } from "@/lib/format";
@@ -100,8 +100,11 @@ function createEmptyRow(index: number): SheetRow {
   };
 }
 
+type BillPaymentType = "CASH" | "DEBIT" | "PARTIAL_CASH";
+
 export default function NewSalePage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [loading, setLoading] = useState(false);
 
   // Customer state
@@ -121,9 +124,24 @@ export default function NewSalePage() {
 
   // Bill payment state
   const [logisticRent, setLogisticRent] = useState("");
+  const [paymentType, setPaymentType] = useState<BillPaymentType>("CASH");
   const [paymentMethod, setPaymentMethod] = useState("CASH");
   const [paidAmount, setPaidAmount] = useState("");
   const [gstType] = useState<"INCLUSIVE" | "EXCLUSIVE">("EXCLUSIVE");
+
+  // Pre-select customer if customerId is in URL (e.g. from Customer Detail page)
+  useEffect(() => {
+    const customerIdParam = searchParams.get("customerId");
+    if (!customerIdParam) return;
+    getCustomerBasic(customerIdParam)
+      .then((c) => {
+        if (c) {
+          setSelectedCustomer(c);
+          setIsWalkIn(false);
+        }
+      })
+      .catch((err) => console.error("Failed to pre-select customer:", err));
+  }, [searchParams]);
 
   // Load initial product list
   useEffect(() => {
@@ -187,6 +205,26 @@ export default function NewSalePage() {
     });
   }
 
+  function updateRowCustomName(rowIndex: number, customName: string) {
+    setSheetRows((prev) => {
+      const newRows = [...prev];
+      const existing = newRows[rowIndex];
+      newRows[rowIndex] = {
+        ...existing,
+        productId: "",
+        productVariantId: "",
+        productName: customName,
+        sku: customName.trim() ? "CUSTOM" : "",
+        quantity: customName.trim() ? (existing.quantity || 1) : existing.quantity,
+      };
+
+      if (customName.trim() && rowIndex === newRows.length - 1) {
+        newRows.push(createEmptyRow(newRows.length));
+      }
+      return newRows;
+    });
+  }
+
   function updateRowField<K extends keyof SheetRow>(rowIndex: number, field: K, value: SheetRow[K]) {
     setSheetRows((prev) => {
       const newRows = [...prev];
@@ -236,7 +274,12 @@ export default function NewSalePage() {
     logisticRentNum
   );
 
-  const paid = parseFloat(paidAmount) || 0;
+  const paid =
+    paymentType === "CASH"
+      ? totals.grandTotal
+      : paymentType === "DEBIT"
+        ? 0
+        : Math.min(totals.grandTotal, Math.max(0, parseFloat(paidAmount) || 0));
   const balance = Math.max(0, totals.grandTotal - paid);
   const totalPairs = activeItems.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
 
@@ -249,6 +292,13 @@ export default function NewSalePage() {
       toast.error("Please select a Customer or choose Walk-in Customer");
       return;
     }
+    if (paymentType === "PARTIAL_CASH" && (paid <= 0 || paid >= totals.grandTotal)) {
+      toast.error("For Partial Cash, enter an amount greater than 0 and less than Grand Total");
+      return;
+    }
+
+    const effectivePaymentMethod =
+      paymentType === "DEBIT" ? "CREDIT" : paymentMethod === "CREDIT" ? "CASH" : paymentMethod;
 
     setLoading(true);
     try {
@@ -256,10 +306,10 @@ export default function NewSalePage() {
         customerId: selectedCustomer?.id || null,
         customerName: isWalkIn ? (walkInName.trim() || "Walk-in Customer") : selectedCustomer?.name,
         items: activeItems.map((item) => ({
-          productVariantId: item.productVariantId || "00000000-0000-0000-0000-000000000000",
-          productName: item.productName,
-          sku: item.sku || "SKU-PROD",
-          size: item.size || "Default",
+          productVariantId: item.productVariantId || null,
+          productName: item.productName.trim(),
+          sku: item.sku || "CUSTOM",
+          size: item.size.trim() || "-",
           colour: item.colour || "Default",
           quantity: Number(item.quantity) || 1,
           rate: Number(item.sellingPrice) || 0,
@@ -268,7 +318,7 @@ export default function NewSalePage() {
         })),
         logisticRent: logisticRentNum,
         paidAmount: paid,
-        paymentMethod,
+        paymentMethod: effectivePaymentMethod,
         gstType,
       });
 
@@ -387,7 +437,7 @@ export default function NewSalePage() {
                 Product Entry Sheet
               </CardTitle>
               <span className="text-[11px] text-muted-foreground">
-                Select product live from dropdown • Auto-fills size range (e.g. 5-8) • Fully editable
+                Select from dropdown or type any custom product name • Fully editable
               </span>
             </CardHeader>
             <CardContent className="p-0 overflow-x-auto">
@@ -420,11 +470,15 @@ export default function NewSalePage() {
                         <TableCell className="p-1">
                           <ProductSelectCell
                             value={row.productName}
+                            isCustom={!row.productVariantId && row.productName.trim() !== ""}
                             allProducts={allProducts}
                             onSelectProduct={(product) => updateRowProduct(idx, product)}
+                            onCustomChange={(text) => updateRowCustomName(idx, text)}
                             onClear={() => {
                               updateRowField(idx, "productName", "");
                               updateRowField(idx, "productId", "");
+                              updateRowField(idx, "productVariantId", "");
+                              updateRowField(idx, "sku", "");
                               updateRowField(idx, "size", "");
                               updateRowField(idx, "sellingPrice", "");
                             }}
@@ -563,36 +617,96 @@ export default function NewSalePage() {
 
               {/* Payment Section */}
               <div className="space-y-3 pt-1">
-                <div className="space-y-1">
-                  <Label className="text-xs font-semibold">Payment Method</Label>
-                  <select
-                    value={paymentMethod}
-                    onChange={(e) => setPaymentMethod(e.target.value)}
-                    className="w-full border rounded-md px-3 py-1.5 text-xs bg-background"
-                  >
-                    {PAYMENT_METHODS.map((m) => (
-                      <option key={m.value} value={m.value}>{m.label}</option>
-                    ))}
-                  </select>
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-semibold">Payment Type</Label>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={paymentType === "CASH" ? "default" : "outline"}
+                      className="h-8 text-xs px-2"
+                      onClick={() => {
+                        setPaymentType("CASH");
+                        if (paymentMethod === "CREDIT") setPaymentMethod("CASH");
+                      }}
+                    >
+                      Cash
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={paymentType === "DEBIT" ? "default" : "outline"}
+                      className="h-8 text-xs px-2"
+                      onClick={() => {
+                        setPaymentType("DEBIT");
+                        setPaidAmount("");
+                      }}
+                    >
+                      Debit
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={paymentType === "PARTIAL_CASH" ? "default" : "outline"}
+                      className="h-8 text-xs px-2"
+                      onClick={() => {
+                        setPaymentType("PARTIAL_CASH");
+                        if (paymentMethod === "CREDIT") setPaymentMethod("CASH");
+                      }}
+                    >
+                      Partial Cash
+                    </Button>
+                  </div>
                 </div>
 
-                <div className="space-y-1">
-                  <Label className="text-xs font-semibold">Amount Paid (₹)</Label>
-                  <Input
-                    type="number"
-                    min={0}
-                    step="0.01"
-                    value={paidAmount}
-                    onChange={(e) => setPaidAmount(e.target.value)}
-                    placeholder={String(totals.grandTotal)}
-                    className="h-8 text-xs font-mono"
-                  />
-                </div>
+                {paymentType !== "DEBIT" && (
+                  <div className="space-y-1">
+                    <Label className="text-xs font-semibold">Payment Mode</Label>
+                    <select
+                      value={paymentMethod === "CREDIT" ? "CASH" : paymentMethod}
+                      onChange={(e) => setPaymentMethod(e.target.value)}
+                      className="w-full border rounded-md px-3 py-1.5 text-xs bg-background"
+                    >
+                      {PAYMENT_METHODS.filter((m) => m.value !== "CREDIT").map((m) => (
+                        <option key={m.value} value={m.value}>{m.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {paymentType === "PARTIAL_CASH" && (
+                  <div className="space-y-1">
+                    <Label className="text-xs font-semibold">Cash Paid Now (₹)</Label>
+                    <Input
+                      type="number"
+                      min={0}
+                      max={totals.grandTotal}
+                      step="0.01"
+                      value={paidAmount}
+                      onChange={(e) => setPaidAmount(e.target.value)}
+                      placeholder="Enter cash amount received"
+                      className="h-8 text-xs font-mono"
+                    />
+                  </div>
+                )}
+
+                {paymentType === "CASH" && totals.grandTotal > 0 && (
+                  <div className="bg-green-500/10 border border-green-500/20 rounded-lg p-2.5">
+                    <p className="text-xs text-green-700 dark:text-green-400">
+                      Full Payment: <strong className="font-bold">{formatINR(totals.grandTotal)}</strong>
+                    </p>
+                  </div>
+                )}
 
                 {balance > 0 && (
-                  <div className="bg-orange-500/10 border border-orange-500/20 rounded-lg p-2.5">
+                  <div className="bg-orange-500/10 border border-orange-500/20 rounded-lg p-2.5 space-y-0.5">
+                    {paymentType === "PARTIAL_CASH" && paid > 0 && (
+                      <p className="text-xs text-green-700 dark:text-green-400">
+                        Cash Paid: <strong className="font-bold">{formatINR(paid)}</strong>
+                      </p>
+                    )}
                     <p className="text-xs text-orange-700 dark:text-orange-400">
-                      Credit Balance: <strong className="font-bold">{formatINR(balance)}</strong>
+                      Debit / Balance Due: <strong className="font-bold">{formatINR(balance)}</strong>
                     </p>
                   </div>
                 )}
@@ -623,12 +737,21 @@ export default function NewSalePage() {
 
 interface ProductSelectCellProps {
   value: string;
+  isCustom: boolean;
   allProducts: ProductResult[];
   onSelectProduct: (product: ProductResult) => void;
+  onCustomChange: (name: string) => void;
   onClear: () => void;
 }
 
-function ProductSelectCell({ value, allProducts, onSelectProduct, onClear }: ProductSelectCellProps) {
+function ProductSelectCell({
+  value,
+  isCustom,
+  allProducts,
+  onSelectProduct,
+  onCustomChange,
+  onClear,
+}: ProductSelectCellProps) {
   const [open, setOpen] = useState(false);
   const [prevValue, setPrevValue] = useState(value);
   const [searchTerm, setSearchTerm] = useState(value);
@@ -665,16 +788,26 @@ function ProductSelectCell({ value, allProducts, onSelectProduct, onClear }: Pro
       <div className="relative flex items-center">
         <Input
           type="text"
-          placeholder="Select product from dropdown..."
+          placeholder="Select or type custom product..."
           value={searchTerm}
           onFocus={() => setOpen(true)}
           onChange={(e) => {
-            setSearchTerm(e.target.value);
+            const val = e.target.value;
+            setSearchTerm(val);
             setOpen(true);
-            if (e.target.value === "") onClear();
+            if (val === "") {
+              onClear();
+            } else {
+              onCustomChange(val);
+            }
           }}
-          className="h-8 text-xs font-medium pr-6"
+          className="h-8 text-xs font-medium pr-14"
         />
+        {isCustom && (
+          <span className="absolute right-6 text-[10px] bg-amber-100 text-amber-800 px-1 py-0.5 rounded font-medium pointer-events-none">
+            Custom
+          </span>
+        )}
         {value && (
           <button
             type="button"
@@ -691,8 +824,27 @@ function ProductSelectCell({ value, allProducts, onSelectProduct, onClear }: Pro
 
       {open && (
         <div className="absolute z-30 left-0 right-0 top-full mt-1 bg-popover border rounded-md shadow-lg max-h-56 overflow-y-auto divide-y">
+          {searchTerm.trim() !== "" && (
+            <button
+              type="button"
+              className="w-full text-left px-3 py-2 text-xs hover:bg-accent bg-amber-50/60 flex items-center justify-between transition-colors"
+              onClick={() => {
+                onCustomChange(searchTerm.trim());
+                setOpen(false);
+              }}
+            >
+              <span className="font-medium text-foreground">
+                Use custom item: <strong>&ldquo;{searchTerm.trim()}&rdquo;</strong>
+              </span>
+              <span className="text-[10px] bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded">
+                Not in DB
+              </span>
+            </button>
+          )}
           {filteredProducts.length === 0 ? (
-            <p className="p-2.5 text-xs text-muted-foreground text-center">No products found</p>
+            <p className="p-2.5 text-xs text-muted-foreground text-center">
+              No matching DB products — keep typing to bill as custom item
+            </p>
           ) : (
             filteredProducts.map((p) => {
               const sizeStr = extractSizeRange(p.variants);

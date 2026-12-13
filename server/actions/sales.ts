@@ -105,8 +105,17 @@ export async function createSaleAction(data: unknown) {
     revalidatePath("/sales");
     revalidatePath("/dashboard");
     revalidatePath("/inventory");
+    if (parsed.customerId) {
+      revalidatePath(`/customers/${parsed.customerId}`);
+    }
 
-    return { success: true, sale };
+    return {
+      success: true,
+      sale: {
+        id: sale.id,
+        invoiceNumber: sale.invoiceNumber,
+      },
+    };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to create sale";
     return { success: false, error: message };

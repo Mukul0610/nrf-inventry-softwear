@@ -88,11 +88,11 @@ export type SupplierFormData = z.infer<typeof supplierSchema>;
 // ─── Sale Item Validation ───────────────────────────────────
 
 export const saleItemSchema = z.object({
-  productVariantId: z.string().uuid(),
-  productName: z.string(),
-  sku: z.string(),
-  size: z.string(),
-  colour: z.string(),
+  productVariantId: z.string().uuid().optional().nullable().or(z.literal("")),
+  productName: z.string().min(1, "Product name is required"),
+  sku: z.string().default("CUSTOM"),
+  size: z.string().default("-"),
+  colour: z.string().default("Default"),
   quantity: z.coerce.number().int().min(1, "Quantity must be at least 1"),
   rate: z.coerce.number().min(0, "Rate must be 0 or more"),
   discountPercent: z.coerce.number().min(0).max(100).default(0),

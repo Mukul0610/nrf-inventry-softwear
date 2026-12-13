@@ -138,6 +138,19 @@ export async function updateCustomer(id: string, data: unknown) {
   return customer;
 }
 
+export async function getCustomerBasic(id: string) {
+  const user = await requireAuth();
+  return prisma.customer.findFirst({
+    where: { id, businessId: user.businessId, isActive: true },
+    select: {
+      id: true,
+      name: true,
+      businessName: true,
+      phone: true,
+    },
+  });
+}
+
 export async function searchCustomers(query: string) {
   const user = await requireAuth();
   if (!query || query.length < 2) return [];

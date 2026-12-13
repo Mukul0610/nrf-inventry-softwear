@@ -35,6 +35,48 @@ export async function generateInvoiceNumber(
 }
 
 /**
+ * Get or create a hidden placeholder ProductVariant for custom (non-DB) bill items
+ * so SaleItem foreign key constraints are satisfied without modifying the schema.
+ */
+async function getOrCreateCustomVariantId(
+  tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
+  businessId: string
+): Promise<string> {
+  const customSku = `CUSTOM-ITEM-${businessId.slice(0, 8).toUpperCase()}`;
+
+  const existingVariant = await tx.productVariant.findUnique({
+    where: { sku: customSku },
+    select: { id: true },
+  });
+
+  if (existingVariant) {
+    return existingVariant.id;
+  }
+
+  const product = await tx.product.create({
+    data: {
+      businessId,
+      name: "Custom Item",
+      productCode: "CUSTOM",
+      isActive: false,
+      variants: {
+        create: {
+          sku: customSku,
+          size: "Custom",
+          colour: "Default",
+          isActive: false,
+        },
+      },
+    },
+    include: {
+      variants: { select: { id: true } },
+    },
+  });
+
+  return product.variants[0].id;
+}
+
+/**
  * Create a complete sale with all related records atomically
  */
 export async function createSale(
@@ -84,6 +126,27 @@ export async function createSale(
       paidAmount >= totals.grandTotal ? "PAID" :
       paidAmount > 0 ? "PARTIAL" : "CREDIT";
 
+    // 5.5 Resolve productVariantId for custom (non-DB) items
+    const hasCustomItem = calculatedItems.some(
+      (item) =>
+        !item.productVariantId ||
+        item.productVariantId === "00000000-0000-0000-0000-000000000000"
+    );
+    const customVariantId = hasCustomItem
+      ? await getOrCreateCustomVariantId(tx, businessId)
+      : null;
+
+    const resolvedItems = calculatedItems.map((item) => {
+      const isCustom =
+        !item.productVariantId ||
+        item.productVariantId === "00000000-0000-0000-0000-000000000000";
+      return {
+        ...item,
+        isCustom,
+        resolvedVariantId: isCustom ? customVariantId! : item.productVariantId!,
+      };
+    });
+
     // 6. Create sale record
     const sale = await tx.sale.create({
       data: {
@@ -107,12 +170,12 @@ export async function createSale(
         notes: encodeLogisticRentInNotes(data.notes, totals.logisticRent),
         createdBy: userId,
         items: {
-          create: calculatedItems.map((item) => ({
-            productVariantId: item.productVariantId,
+          create: resolvedItems.map((item) => ({
+            productVariantId: item.resolvedVariantId,
             productName: item.productName,
-            sku: item.sku,
-            size: item.size,
-            colour: item.colour,
+            sku: item.sku || "CUSTOM",
+            size: item.size || "-",
+            colour: item.colour || "Default",
             quantity: item.quantity,
             rate: item.rate,
             discountPercent: item.calc.discountPercent,
@@ -126,11 +189,12 @@ export async function createSale(
       },
     });
 
-    // 7. Decrease inventory for each item
-    for (const item of calculatedItems) {
+    // 7. Decrease inventory only for DB-backed items (skip custom non-DB items)
+    for (const item of resolvedItems) {
+      if (item.isCustom) continue;
       await decreaseStock(
         tx,
-        item.productVariantId,
+        item.resolvedVariantId,
         item.quantity,
         "SALE",
         allowNegativeStock,

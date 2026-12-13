@@ -8,7 +8,7 @@ import { LinkButton } from "@/components/ui/link-button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import Link from "next/link";
-import { ArrowLeft, IndianRupee, ShoppingCart, Receipt } from "lucide-react";
+import { ArrowLeft, IndianRupee, Receipt, ExternalLink } from "lucide-react";
 
 export default async function CustomerDetailPage({
   params,
@@ -70,11 +70,11 @@ export default async function CustomerDetailPage({
       </Card>
 
       {/* Tabs */}
-      <Tabs defaultValue="ledger">
+      <Tabs defaultValue="sales">
         <TabsList>
+          <TabsTrigger value="sales">Bills ({customer._count.sales})</TabsTrigger>
           <TabsTrigger value="ledger">Ledger</TabsTrigger>
-          <TabsTrigger value="sales">Sales</TabsTrigger>
-          <TabsTrigger value="payments">Payments</TabsTrigger>
+          <TabsTrigger value="payments">Payments ({customer._count.payments})</TabsTrigger>
         </TabsList>
 
         <TabsContent value="ledger" className="mt-4">
@@ -98,7 +98,19 @@ export default async function CustomerDetailPage({
                       customer.customerLedger.map((entry) => (
                         <TableRow key={entry.id}>
                           <TableCell className="text-sm">{formatDate(entry.date)}</TableCell>
-                          <TableCell className="text-sm">{entry.description}</TableCell>
+                          <TableCell className="text-sm">
+                            {entry.referenceType === "SALE" && entry.referenceId ? (
+                              <Link
+                                href={`/sales/${entry.referenceId}`}
+                                className="text-primary hover:underline font-medium inline-flex items-center gap-1"
+                              >
+                                {entry.description}
+                                <ExternalLink className="h-3 w-3" />
+                              </Link>
+                            ) : (
+                              entry.description
+                            )}
+                          </TableCell>
                           <TableCell className="text-right text-sm">{toNumber(entry.debit) > 0 ? formatINR(toNumber(entry.debit)) : ""}</TableCell>
                           <TableCell className="text-right text-sm text-green-600">{toNumber(entry.credit) > 0 ? formatINR(toNumber(entry.credit)) : ""}</TableCell>
                           <TableCell className="text-right text-sm font-medium">{formatINR(toNumber(entry.balance))}</TableCell>
@@ -119,27 +131,45 @@ export default async function CustomerDetailPage({
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Invoice</TableHead>
+                      <TableHead>Bill</TableHead>
                       <TableHead>Date</TableHead>
                       <TableHead className="text-right">Amount</TableHead>
                       <TableHead className="text-right">Paid</TableHead>
                       <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Action</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {customer.sales.map((sale) => (
-                      <TableRow key={sale.id}>
-                        <TableCell><Link href={`/sales/${sale.id}`} className="text-primary hover:underline font-medium">{sale.invoiceNumber}</Link></TableCell>
-                        <TableCell className="text-sm">{formatDate(sale.saleDate)}</TableCell>
-                        <TableCell className="text-right">{formatINR(toNumber(sale.grandTotal))}</TableCell>
-                        <TableCell className="text-right">{formatINR(toNumber(sale.paidAmount))}</TableCell>
-                        <TableCell>
-                          <Badge variant={sale.paymentStatus === "PAID" ? "default" : sale.paymentStatus === "PARTIAL" ? "secondary" : "destructive"}>
-                            {sale.paymentStatus}
-                          </Badge>
+                    {customer.sales.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
+                          No bills yet
                         </TableCell>
                       </TableRow>
-                    ))}
+                    ) : (
+                      customer.sales.map((sale) => (
+                        <TableRow key={sale.id}>
+                          <TableCell>
+                            <Link href={`/sales/${sale.id}`} className="text-primary hover:underline font-medium">
+                              {sale.invoiceNumber}
+                            </Link>
+                          </TableCell>
+                          <TableCell className="text-sm">{formatDate(sale.saleDate)}</TableCell>
+                          <TableCell className="text-right">{formatINR(toNumber(sale.grandTotal))}</TableCell>
+                          <TableCell className="text-right">{formatINR(toNumber(sale.paidAmount))}</TableCell>
+                          <TableCell>
+                            <Badge variant={sale.paymentStatus === "PAID" ? "default" : sale.paymentStatus === "PARTIAL" ? "secondary" : "destructive"}>
+                              {sale.paymentStatus}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <LinkButton href={`/sales/${sale.id}`} variant="outline" size="sm">
+                              <Receipt className="mr-1.5 h-3.5 w-3.5" /> View Bill
+                            </LinkButton>
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
                   </TableBody>
                 </Table>
               </div>
