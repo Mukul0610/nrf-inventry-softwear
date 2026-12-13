@@ -6,8 +6,9 @@ import { LinkButton } from "@/components/ui/link-button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { AddCustomerDialog } from "@/components/customers/add-customer-dialog";
 import Link from "next/link";
-import { Search, Plus, Users } from "lucide-react";
+import { Search, Users } from "lucide-react";
 
 export default async function CustomersPage({
   searchParams,
@@ -27,7 +28,7 @@ export default async function CustomersPage({
           <h1 className="text-2xl font-bold">Customers</h1>
           <p className="text-muted-foreground">{total} customers</p>
         </div>
-        <LinkButton href="/customers?new=true"><Plus className="mr-2 h-4 w-4" /> Add Customer</LinkButton>
+        <AddCustomerDialog defaultOpen={params.new === "true"} />
       </div>
 
       <Card>
@@ -45,9 +46,10 @@ export default async function CustomersPage({
       <Card>
         <CardContent className="p-0">
           {customers.length === 0 ? (
-            <div className="flex flex-col items-center py-16 text-muted-foreground">
-              <Users className="h-12 w-12 mb-3" />
+            <div className="flex flex-col items-center py-16 text-muted-foreground gap-3">
+              <Users className="h-12 w-12" />
               <p className="text-lg font-medium">No customers yet</p>
+              <AddCustomerDialog triggerLabel="Add First Customer" />
             </div>
           ) : (
             <div className="overflow-x-auto">

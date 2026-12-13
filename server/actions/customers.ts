@@ -3,6 +3,7 @@
 import { prisma } from "@/lib/db";
 import { requireAuth } from "./auth";
 import { customerSchema } from "@/lib/validations/schemas";
+import { serializeProduct } from "@/lib/format";
 import { revalidatePath } from "next/cache";
 import { LedgerEntryType, Prisma } from "@/lib/generated/prisma/client";
 
@@ -68,47 +69,59 @@ export async function getCustomer(id: string) {
 }
 
 export async function createCustomer(data: unknown) {
-  const user = await requireAuth();
-  const parsed = customerSchema.parse(data);
-
-  const customer = await prisma.$transaction(async (tx) => {
-    const cust = await tx.customer.create({
-      data: {
-        businessId: user.businessId,
-        name: parsed.name,
-        businessName: parsed.businessName,
-        phone: parsed.phone,
-        whatsapp: parsed.whatsapp,
-        gstin: parsed.gstin || null,
-        address: parsed.address,
-        city: parsed.city,
-        state: parsed.state,
-        creditLimit: parsed.creditLimit,
-        openingBalance: parsed.openingBalance,
-        currentBalance: parsed.openingBalance,
-        notes: parsed.notes,
-      },
-    });
-
-    // Create opening balance ledger entry if applicable
-    if (parsed.openingBalance > 0) {
-      await tx.customerLedger.create({
-        data: {
-          customerId: cust.id,
-          description: "Opening Balance",
-          entryType: LedgerEntryType.OPENING_BALANCE,
-          debit: parsed.openingBalance,
-          credit: 0,
-          balance: parsed.openingBalance,
-        },
-      });
+  try {
+    const user = await requireAuth();
+    const parsedResult = customerSchema.safeParse(data);
+    if (!parsedResult.success) {
+      const firstError = parsedResult.error.issues[0]?.message || "Invalid customer details";
+      return { success: false as const, error: firstError };
     }
 
-    return cust;
-  });
+    const parsed = parsedResult.data;
 
-  revalidatePath("/customers");
-  return customer;
+    const customer = await prisma.$transaction(async (tx) => {
+      const cust = await tx.customer.create({
+        data: {
+          businessId: user.businessId,
+          name: parsed.name.trim(),
+          businessName: parsed.businessName?.trim() || null,
+          phone: parsed.phone?.trim() || null,
+          whatsapp: parsed.whatsapp?.trim() || null,
+          gstin: parsed.gstin?.trim() || null,
+          address: parsed.address?.trim() || null,
+          city: parsed.city?.trim() || null,
+          state: parsed.state?.trim() || null,
+          creditLimit: parsed.creditLimit,
+          openingBalance: parsed.openingBalance,
+          currentBalance: parsed.openingBalance,
+          notes: parsed.notes?.trim() || null,
+        },
+      });
+
+      // Create opening balance ledger entry if applicable
+      if (parsed.openingBalance > 0) {
+        await tx.customerLedger.create({
+          data: {
+            customerId: cust.id,
+            description: "Opening Balance",
+            entryType: LedgerEntryType.OPENING_BALANCE,
+            debit: parsed.openingBalance,
+            credit: 0,
+            balance: parsed.openingBalance,
+          },
+        });
+      }
+
+      return cust;
+    });
+
+    revalidatePath("/customers");
+    revalidatePath("/sales/new");
+    return { success: true as const, customer: serializeProduct(customer) };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Failed to create customer";
+    return { success: false as const, error: message };
+  }
 }
 
 export async function updateCustomer(id: string, data: unknown) {
@@ -138,6 +151,13 @@ export async function searchCustomers(query: string) {
         { businessName: { contains: query, mode: "insensitive" } },
         { phone: { contains: query, mode: "insensitive" } },
       ],
+    },
+    select: {
+      id: true,
+      name: true,
+      businessName: true,
+      phone: true,
+      whatsapp: true,
     },
     take: 10,
     orderBy: { name: "asc" },
